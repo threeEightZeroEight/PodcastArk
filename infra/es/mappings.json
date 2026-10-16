@@ -1,0 +1,43 @@
+{
+  "episode_index": {
+    "mappings": {
+      "properties": {
+        "episode_id": { "type": "keyword" },
+        "podcast_id": { "type": "keyword" },
+        "title": { "type": "text", "analyzer": "ik_max_word", "fields": { "keyword": { "type": "keyword" } } },
+        "description": { "type": "text", "analyzer": "ik_max_word" },
+        "author": { "type": "text" },
+        "category": { "type": "keyword" },
+        "topic_ids": { "type": "keyword" },
+        "published_at": { "type": "date" },
+        "duration_sec": { "type": "integer" },
+        "audio_url": { "type": "keyword", "index": false }
+      }
+    }
+  },
+  "segment_index": {
+    "mappings": {
+      "properties": {
+        "segment_id": { "type": "keyword" },
+        "episode_id": { "type": "keyword" },
+        "podcast_id": { "type": "keyword" },
+        "text": { "type": "text", "analyzer": "ik_max_word", "search_analyzer": "ik_smart" },
+        "text_vector": {
+          "type": "dense_vector",
+          "dims": 1024,
+          "index": true,
+          "similarity": "cosine"
+        },
+        "start_ms": { "type": "integer" },
+        "end_ms": { "type": "integer" },
+        "topics": { "type": "keyword" },
+        "topic_ids": { "type": "keyword" },
+        "published_at": { "type": "date" },
+        "duration_ms": { "type": "integer" },
+        "audio_url": { "type": "keyword", "index": false },
+        "episode_title": { "type": "text", "fields": { "keyword": { "type": "keyword" } } },
+        "podcast_title": { "type": "text", "fields": { "keyword": { "type": "keyword" } } }
+      }
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://podcastark.local/events/segment_analyzed.json",
+  "title": "SegmentAnalyzed",
+  "description": "analyzer 完成 embedding/主题/观点/摘要后发布的事件（向量不满 Kafka，仅发引用）",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "event_type", "version", "occurred_at", "payload"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "type": "string", "const": "SegmentAnalyzed" },
+    "version": { "type": "integer", "const": 1 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["episode_id", "analyzed_segment_ids", "topic_ids", "chapters"],
+      "properties": {
+        "episode_id": { "type": "string" },
+        "analyzed_segment_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "已完成分析的 segment_id 列表；向量存 vector_embeddings，事件只发引用"
+        },
+        "topic_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "该集命中的 topic_id（供 episode_index 取去重并集）"
+        },
+        "summary_ref": {
+          "type": "string",
+          "description": "摘要 URI，格式 mysql://episodes/{episode_id}#summary 或 minio://podcastark/summaries/{episode_id}.json"
+        },
+        "chapters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "start_ms", "end_ms"],
+            "properties": {
+              "title": { "type": "string" },
+              "start_ms": { "type": "integer", "minimum": 0 },
+              "end_ms": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

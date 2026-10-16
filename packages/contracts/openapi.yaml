@@ -1,0 +1,648 @@
+openapi: 3.0.3
+info:
+  title: PodcastArk API
+  version: 0.1.0
+  description: |
+    PodcastArk 播客语义检索平台接口契约。
+    统一前缀 `/api/v1`。Mock 阶段通过响应头 `X-Mock: true` 标识，不污染业务字段。
+    `jump_url` 统一格式：`/episode/{episode_id}?t={floor(start_ms/1000)}`。
+servers:
+  - url: /api/v1
+tags:
+  - name: search
+  - name: recommendations
+  - name: episodes
+  - name: topics
+  - name: playlists
+  - name: qa
+  - name: admin
+
+paths:
+  /search:
+    get:
+      tags: [search]
+      summary: 语义/关键词/混合搜索片段
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+        - name: mode
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/SearchMode"
+        - name: top_k
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, default: 20 }
+        - name: topic_ids
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema: { type: array, items: { type: string } }
+        - name: podcast_id
+          in: query
+          required: false
+          schema: { type: string }
+        - name: date_from
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: date_to
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, default: 1 }
+      responses:
+        "200":
+          description: 搜索结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SearchResponse" }
+
+  /recommendations/home:
+    get:
+      tags: [recommendations]
+      summary: 首页个性化推荐
+      parameters:
+        - name: user_id
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: 推荐分区
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecommendationResponse" }
+
+  /episodes/{episode_id}:
+    get:
+      tags: [episodes]
+      summary: 单集元数据
+      parameters:
+        - name: episode_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 单集详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Episode" }
+        "404":
+          description: 未找到
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorDetail" }
+
+  /episodes/{episode_id}/transcript:
+    get:
+      tags: [episodes]
+      summary: 单集转写段落
+      parameters:
+        - name: episode_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 转写段落
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TranscriptResponse" }
+
+  /topics/{topic_id}/graph:
+    get:
+      tags: [topics]
+      summary: 主题知识图谱
+      parameters:
+        - name: topic_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: depth
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, default: 2 }
+      responses:
+        "200":
+          description: 图谱数据
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GraphData" }
+
+  /topics/{topic_id}/trend:
+    get:
+      tags: [topics]
+      summary: 主题趋势
+      parameters:
+        - name: topic_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: range
+          in: query
+          required: false
+          schema: { type: string, enum: [week, month, year], default: month }
+      responses:
+        "200":
+          description: 趋势数据
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrendResponse" }
+
+  /topics/{topic_id}/opinions:
+    get:
+      tags: [topics]
+      summary: 主题观点对比
+      parameters:
+        - name: topic_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 观点对比
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpinionResponse" }
+
+  /playlists/generate:
+    post:
+      tags: [playlists]
+      summary: 生成播放清单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlaylistGenerateRequest" }
+      responses:
+        "200":
+          description: 播放清单
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaylistResponse" }
+
+  /qa/ask:
+    post:
+      tags: [qa]
+      summary: 有来源问答
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QARequest" }
+      responses:
+        "200":
+          description: 问答结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QAResponse" }
+
+  /admin/stats:
+    get:
+      tags: [admin]
+      summary: 数据中心统计
+      responses:
+        "200":
+          description: 统计
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminStats" }
+
+  /admin/jobs:
+    get:
+      tags: [admin]
+      summary: 任务列表
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [PENDING, RUNNING, SUCCESS, FAILED, RETRYING]
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, default: 1 }
+      responses:
+        "200":
+          description: 任务列表
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobListResponse" }
+
+  /admin/jobs/{job_id}/retry:
+    post:
+      tags: [admin]
+      summary: 重试任务
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 重试结果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/JobRetryResponse" }
+
+  /admin/experiments/search:
+    get:
+      tags: [admin]
+      summary: 搜索实验对比结果（只读）
+      parameters:
+        - name: experiment_id
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: 实验结果（缺省返回最新一次，无结果返回空对象）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExperimentSearchResponse" }
+
+components:
+  schemas:
+    ErrorDetail:
+      type: object
+      properties:
+        detail: { type: string }
+
+    SearchMode:
+      type: string
+      enum: [keyword, semantic, hybrid]
+      default: hybrid
+
+    InsufficientEvidenceReason:
+      type: string
+      enum: [INSUFFICIENT_CLAIMS, LOW_CONFIDENCE, NO_CITATIONS]
+
+    Stance:
+      type: string
+      enum: [SUPPORT, OPPOSE, NEUTRAL, MIXED]
+
+    JobType:
+      type: string
+      enum: [COLLECT, DOWNLOAD, TRANSCRIBE, ANALYZE, INDEX, PUBLISH_EVENT]
+
+    GraphNodeType:
+      type: string
+      enum: [TOPIC, PODCAST, EPISODE, SEGMENT, CLAIM]
+
+    GraphEdgeType:
+      type: string
+      enum: [MENTIONS, RELATED_TO, SUPPORTS, OPPOSES, FROM_EPISODE]
+
+    RecommendationItemType:
+      type: string
+      enum: [EPISODE, SEGMENT]
+
+    TopicRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+
+    ScoreSet:
+      type: object
+      properties:
+        bm25: { type: number, nullable: true }
+        vector: { type: number, nullable: true }
+        rrf: { type: number, nullable: true }
+
+    SearchHit:
+      type: object
+      required:
+        [segment_id, episode_id, podcast_id, episode_title, podcast_title,
+         text, highlight, start_ms, end_ms, audio_url, jump_url, scores, reason]
+      properties:
+        segment_id: { type: string }
+        episode_id: { type: string }
+        podcast_id: { type: string }
+        episode_title: { type: string }
+        podcast_title: { type: string }
+        text: { type: string }
+        highlight: { type: string }
+        start_ms: { type: integer }
+        end_ms: { type: integer }
+        audio_url: { type: string }
+        jump_url: { type: string }
+        topics:
+          type: array
+          items: { $ref: "#/components/schemas/TopicRef" }
+        scores: { $ref: "#/components/schemas/ScoreSet" }
+        reason: { type: string }
+
+    SearchResponse:
+      type: object
+      required: [query, mode, took_ms, total, page, page_size, has_next, items]
+      properties:
+        query: { type: string }
+        mode: { $ref: "#/components/schemas/SearchMode" }
+        took_ms: { type: integer }
+        total: { type: integer }
+        page: { type: integer }
+        page_size: { type: integer }
+        has_next: { type: boolean }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SearchHit" }
+
+    RecommendationItem:
+      type: object
+      required: [item_type, title, reason, score]
+      properties:
+        item_type: { $ref: "#/components/schemas/RecommendationItemType" }
+        episode_id: { type: string, nullable: true }
+        segment_id: { type: string, nullable: true }
+        title: { type: string }
+        reason: { type: string }
+        score: { type: number }
+        start_ms: { type: integer, nullable: true }
+        end_ms: { type: integer, nullable: true }
+        jump_url: { type: string, nullable: true }
+
+    RecommendationSection:
+      type: object
+      required: [type, title, items]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/RecommendationItem" }
+
+    RecommendationResponse:
+      type: object
+      properties:
+        sections:
+          type: array
+          items: { $ref: "#/components/schemas/RecommendationSection" }
+
+    Claim:
+      type: object
+      required:
+        [claim_id, claim_text, evidence_text, stance, confidence,
+         segment_id, episode_title, start_ms, end_ms, jump_url]
+      properties:
+        claim_id: { type: string }
+        claim_text: { type: string }
+        evidence_text: { type: string }
+        stance: { $ref: "#/components/schemas/Stance" }
+        confidence: { type: number }
+        segment_id: { type: string }
+        episode_title: { type: string }
+        start_ms: { type: integer }
+        end_ms: { type: integer }
+        jump_url: { type: string }
+
+    StanceGroup:
+      type: object
+      required: [stance, summary, claims]
+      properties:
+        stance: { $ref: "#/components/schemas/Stance" }
+        summary: { type: string }
+        claims:
+          type: array
+          items: { $ref: "#/components/schemas/Claim" }
+
+    OpinionResponse:
+      type: object
+      required: [topic_id, topic_name, insufficient_evidence, stances]
+      properties:
+        topic_id: { type: string }
+        topic_name: { type: string }
+        insufficient_evidence: { type: boolean }
+        insufficient_evidence_reason:
+          allOf:
+            - $ref: "#/components/schemas/InsufficientEvidenceReason"
+          nullable: true
+        stances:
+          type: array
+          items: { $ref: "#/components/schemas/StanceGroup" }
+
+    PlaylistGenerateRequest:
+      type: object
+      required: [goal, duration_min]
+      properties:
+        goal: { type: string }
+        duration_min: { type: integer, minimum: 1 }
+        preferences:
+          type: array
+          items: { type: string }
+
+    PlaylistItem:
+      type: object
+      required: [order, segment_id, episode_title, start_ms, end_ms, summary, reason]
+      properties:
+        order: { type: integer }
+        segment_id: { type: string }
+        episode_title: { type: string }
+        start_ms: { type: integer }
+        end_ms: { type: integer }
+        summary: { type: string }
+        reason: { type: string }
+
+    PlaylistResponse:
+      type: object
+      required: [playlist_id, title, total_duration_min, items]
+      properties:
+        playlist_id: { type: string }
+        title: { type: string }
+        total_duration_min: { type: integer }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PlaylistItem" }
+
+    QARequest:
+      type: object
+      required: [question]
+      properties:
+        question: { type: string }
+        top_k: { type: integer, minimum: 1, default: 8 }
+
+    QACitation:
+      type: object
+      required: [segment_id, episode_title, start_ms, end_ms, jump_url]
+      properties:
+        segment_id: { type: string }
+        episode_title: { type: string }
+        start_ms: { type: integer }
+        end_ms: { type: integer }
+        jump_url: { type: string }
+
+    QAResponse:
+      type: object
+      required: [answer, confidence, insufficient_evidence, citations]
+      properties:
+        answer: { type: string }
+        confidence: { type: number }
+        insufficient_evidence: { type: boolean }
+        insufficient_evidence_reason:
+          allOf:
+            - $ref: "#/components/schemas/InsufficientEvidenceReason"
+          nullable: true
+        citations:
+          type: array
+          items: { $ref: "#/components/schemas/QACitation" }
+
+    GraphNode:
+      type: object
+      required: [id, label, type]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        type: { $ref: "#/components/schemas/GraphNodeType" }
+        score: { type: number, nullable: true }
+
+    GraphEdge:
+      type: object
+      required: [source, target, type]
+      properties:
+        source: { type: string }
+        target: { type: string }
+        type: { $ref: "#/components/schemas/GraphEdgeType" }
+        weight: { type: number, nullable: true }
+
+    GraphData:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items: { $ref: "#/components/schemas/GraphNode" }
+        edges:
+          type: array
+          items: { $ref: "#/components/schemas/GraphEdge" }
+
+    Episode:
+      type: object
+      required: [episode_id, podcast_id, title, status]
+      properties:
+        episode_id: { type: string }
+        podcast_id: { type: string }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        audio_url: { type: string, nullable: true }
+        duration_sec: { type: integer, nullable: true }
+        published_at: { type: string, format: date-time, nullable: true }
+        status: { type: string }
+        podcast_title: { type: string, nullable: true }
+        cover_url: { type: string, nullable: true }
+
+    TranscriptSegment:
+      type: object
+      required: [segment_id, start_ms, end_ms, text]
+      properties:
+        segment_id: { type: string }
+        start_ms: { type: integer }
+        end_ms: { type: integer }
+        text: { type: string }
+
+    TranscriptResponse:
+      type: object
+      required: [episode_id, segments]
+      properties:
+        episode_id: { type: string }
+        segments:
+          type: array
+          items: { $ref: "#/components/schemas/TranscriptSegment" }
+
+    TrendPoint:
+      type: object
+      required: [bucket, count]
+      properties:
+        bucket: { type: string }
+        count: { type: integer }
+        keywords:
+          type: array
+          items: { type: string }
+
+    TrendResponse:
+      type: object
+      properties:
+        topic_id: { type: string }
+        range: { type: string }
+        points:
+          type: array
+          items: { $ref: "#/components/schemas/TrendPoint" }
+
+    AdminStats:
+      type: object
+      required:
+        [podcasts, episodes, segments, audio_hours, indexed_segments,
+         processing_jobs, search_latency_p95_ms, metadata_index_delay_sec, full_index_delay_sec]
+      properties:
+        podcasts: { type: integer }
+        episodes: { type: integer }
+        segments: { type: integer }
+        audio_hours: { type: number }
+        indexed_segments: { type: integer }
+        processing_jobs:
+          type: object
+          additionalProperties: { type: integer }
+        search_latency_p95_ms: { type: integer }
+        metadata_index_delay_sec: { type: integer }
+        full_index_delay_sec: { type: integer }
+
+    JobListItem:
+      type: object
+      required: [job_id, episode_id, job_type, status, retry_count]
+      properties:
+        job_id: { type: string }
+        episode_id: { type: string, nullable: true }
+        job_type: { $ref: "#/components/schemas/JobType" }
+        status:
+          type: string
+          enum: [PENDING, RUNNING, SUCCESS, FAILED, RETRYING]
+        retry_count: { type: integer }
+        error: { type: string, nullable: true }
+        started_at: { type: string, format: date-time, nullable: true }
+        finished_at: { type: string, format: date-time, nullable: true }
+
+    JobListResponse:
+      type: object
+      required: [total, page, items]
+      properties:
+        total: { type: integer }
+        page: { type: integer }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/JobListItem" }
+
+    JobRetryResponse:
+      type: object
+      required: [job_id, status]
+      properties:
+        job_id: { type: string }
+        status: { type: string }
+
+    ExperimentSearchMode:
+      type: object
+      required: [mode]
+      properties:
+        mode: { $ref: "#/components/schemas/SearchMode" }
+        recall_at_10: { type: number, nullable: true }
+        mrr: { type: number, nullable: true }
+        ndcg: { type: number, nullable: true }
+        latency_ms: { type: integer, nullable: true }
+
+    ExperimentSearchResponse:
+      type: object
+      required: [experiment_id, query, modes]
+      properties:
+        experiment_id: { type: string }
+        query: { type: string }
+        modes:
+          type: array
+          items: { $ref: "#/components/schemas/ExperimentSearchMode" }

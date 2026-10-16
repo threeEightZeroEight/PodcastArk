@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://podcastark.local/events/episode_transcribed.json",
+  "title": "EpisodeTranscribed",
+  "description": "transcriber 完成转写与分段后发布的事件（不含 segment 全文，全文落库/落 HDFS）",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "event_type", "version", "occurred_at", "payload"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "type": "string", "const": "EpisodeTranscribed" },
+    "version": { "type": "integer", "const": 1 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["episode_id", "language", "segment_count", "transcript_path", "transcribe_ms"],
+      "properties": {
+        "episode_id": { "type": "string" },
+        "language": { "type": "string", "description": "ISO 639-1，如 zh" },
+        "segment_count": { "type": "integer", "minimum": 0 },
+        "transcript_path": {
+          "type": "string",
+          "description": "转写全文 URI，格式 hdfs:///podcastark/transcripts/{episode_id}.json 或 minio://podcastark/transcripts/{episode_id}.json"
+        },
+        "transcribe_ms": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

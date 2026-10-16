@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://podcastark.local/events/index_updated.json",
+  "title": "IndexUpdated",
+  "description": "indexer 完成增量写入 ES 后发布的事件",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "event_type", "version", "occurred_at", "payload"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "type": "string", "const": "IndexUpdated" },
+    "version": { "type": "integer", "const": 1 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["episode_id", "indexed_segments", "index_name", "took_ms"],
+      "properties": {
+        "episode_id": { "type": "string" },
+        "indexed_segments": { "type": "integer", "minimum": 0 },
+        "index_name": { "type": "string", "description": "对外别名，如 segment_index" },
+        "took_ms": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://podcastark.local/events/episode_discovered.json",
+  "title": "EpisodeDiscovered",
+  "description": "collector 发现新单集后发布的事件",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "event_type", "version", "occurred_at", "payload"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "type": "string", "const": "EpisodeDiscovered" },
+    "version": { "type": "integer", "const": 1 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["episode_id", "podcast_id", "guid", "title", "audio_url", "published_at"],
+      "properties": {
+        "episode_id": { "type": "string", "description": "由 guid 确定性复用的 episode 主键" },
+        "podcast_id": { "type": "string" },
+        "guid": { "type": "string", "description": "RSS 单集 GUID，用于去重" },
+        "title": { "type": "string" },
+        "audio_url": { "type": "string", "format": "uri" },
+        "published_at": { "type": "string", "format": "date-time" },
+        "duration_sec": { "type": ["integer", "null"], "description": "RSS 可能不提供时长，可空；transcriber 下载后回填" }
+      }
+    }
+  }
+}

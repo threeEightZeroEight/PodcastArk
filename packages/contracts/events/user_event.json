@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://podcastark.local/events/user_event.json",
+  "title": "UserEvent",
+  "description": "API 捕获的用户行为事件（供 spark/推荐特征计算）",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "event_type", "version", "occurred_at", "payload"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "type": "string", "const": "UserEvent" },
+    "version": { "type": "integer", "const": 1 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_id", "event_type", "position_ms", "created_at"],
+      "properties": {
+        "user_id": { "type": "string" },
+        "episode_id": { "type": ["string", "null"] },
+        "segment_id": { "type": ["string", "null"] },
+        "event_type": {
+          "type": "string",
+          "enum": ["PLAY", "PAUSE", "SEEK", "COMPLETE", "COLLECT", "LIKE"]
+        },
+        "position_ms": { "type": "integer", "minimum": 0 },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}
