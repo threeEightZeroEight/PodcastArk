@@ -438,3 +438,80 @@ def test_build_components_invalid_feed_config_fails_fast_and_releases_engine(mon
             }
         )
     assert disposed["n"] == 1  # 初始化中途失败 → Engine 已释放
+
+# ---- 真实转写装配（OP-014）----
+
+def test_build_transcriber_disabled_returns_none():
+    import services.worker.main as main_mod
+
+    assert main_mod._build_transcriber({}) is None  # 未启用：不导入/不加载/不下载模型
+
+
+def test_build_components_transcribe_disabled_registers_default(monkeypatch, tmp_path):
+    import services.worker.main as main_mod
+
+    monkeypatch.setattr(main_mod, "publisher_from_env", lambda env=None: NoOpEventPublisher())
+    components = main_mod.build_components(
+        {"DATABASE_URL": "sqlite://", "AUDIO_STORAGE_ROOT": str(tmp_path / "audio")}
+    )
+    try:
+        assert set(components.registry.registered_types()) == {
+            JobType.DOWNLOAD,
+            JobType.PUBLISH_EVENT,
+        }
+    finally:
+        components.close()
+
+
+def test_build_components_registers_transcribe_when_enabled(monkeypatch, tmp_path):
+    import services.worker.main as main_mod
+    from services.worker.transcriber import FakeTranscriber
+
+    monkeypatch.setattr(main_mod, "publisher_from_env", lambda env=None: NoOpEventPublisher())
+    monkeypatch.setattr(main_mod, "_build_transcriber", lambda env=None: FakeTranscriber())
+    components = main_mod.build_components(
+        {
+            "DATABASE_URL": "sqlite://",
+            "AUDIO_STORAGE_ROOT": str(tmp_path / "audio"),
+            "TRANSCRIBE_ENABLED": "true",
+        }
+    )
+    try:
+        assert JobType.TRANSCRIBE in set(components.registry.registered_types())
+    finally:
+        components.close()
+
+
+def test_build_components_transcribe_init_failure_releases_resources(monkeypatch, tmp_path):
+    import services.worker.main as main_mod
+
+    disposed = {"n": 0}
+    closed = {"n": 0}
+
+    def _sf(env=None):
+        engine = create_engine("sqlite://")
+        original = engine.dispose
+
+        def _d():
+            disposed["n"] += 1
+            return original()
+
+        engine.dispose = _d
+        return make_session_factory(engine), engine
+
+    class _Pub(NoOpEventPublisher):
+        def close(self):
+            closed["n"] += 1
+
+    def _boom(env=None):
+        raise RuntimeError("model init failed")
+
+    monkeypatch.setattr(main_mod, "session_factory_from_env", _sf)
+    monkeypatch.setattr(main_mod, "publisher_from_env", lambda env=None: _Pub())
+    monkeypatch.setattr(main_mod, "_build_transcriber", _boom)
+
+    with pytest.raises(RuntimeError):
+        main_mod.build_components(
+            {"DATABASE_URL": "sqlite://", "TRANSCRIBE_ENABLED": "true"}
+        )
+    assert disposed["n"] == 1 and closed["n"] == 1  # 初始化失败 → 释放 Engine 与 Publisher

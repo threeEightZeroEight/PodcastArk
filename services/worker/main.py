@@ -50,6 +50,60 @@ def resolve_storage_root(env: Optional[Dict[str, str]] = None) -> Path:
     return path.resolve() if path.is_absolute() else (REPO_ROOT / path).resolve()
 
 
+DEFAULT_WHISPER_CACHE_DIR = "data/models"
+
+
+def resolve_whisper_cache_dir(env: Optional[Dict[str, str]] = None) -> str:
+    """解析 whisper 模型缓存目录：绝对路径原样；**相对路径以仓库根为基准**（稳定基准，不随 cwd 变化）。"""
+    source = env if env is not None else os.environ
+    raw = source.get("WHISPER_CACHE_DIR") or DEFAULT_WHISPER_CACHE_DIR
+    path = Path(raw)
+    resolved = path.resolve() if path.is_absolute() else (REPO_ROOT / path).resolve()
+    resolved.mkdir(parents=True, exist_ok=True)
+    return str(resolved)
+
+
+def _env_flag(source: Dict[str, str], name: str, default: bool = False) -> bool:
+    raw = (source.get(name) or "").strip().lower()
+    if not raw:
+        return default
+    return raw in {"1", "true", "yes", "on"}
+
+
+def _build_transcriber(env: Optional[Dict[str, str]] = None):
+    """按 `TRANSCRIBE_ENABLED` 决定是否构建真实转写器。
+
+    未启用 → 返回 `None`（**不导入/不加载/不下载模型**）。启用 → 构造 `WhisperTranscriber`（构造即加载模型，
+    失败抛 `TranscriberInitError`，由 `build_components` 释放资源并 **fail-fast**，不静默回退 Fake）。
+    """
+    source = env if env is not None else os.environ
+    if not _env_flag(source, "TRANSCRIBE_ENABLED", False):
+        logger.info("TRANSCRIBE_ENABLED 未开启：不注册 TRANSCRIBE、不初始化模型")
+        return None
+
+    from services.worker.whisper_transcriber import WhisperTranscriber  # 延迟导入重型依赖
+
+    model_name = (source.get("WHISPER_MODEL") or "small").strip() or "small"
+    device = (source.get("WHISPER_DEVICE") or "cpu").strip() or "cpu"
+    compute_type = (source.get("WHISPER_COMPUTE_TYPE") or "int8").strip() or "int8"
+    language = (source.get("WHISPER_LANGUAGE") or "").strip() or None
+    cache_dir = resolve_whisper_cache_dir(source)
+    logger.info(
+        "构建真实转写器：model=%s device=%s compute_type=%s cache_dir=%s",
+        model_name,
+        device,
+        compute_type,
+        cache_dir,
+    )
+    return WhisperTranscriber(
+        model_name,
+        device=device,
+        compute_type=compute_type,
+        download_root=cache_dir,
+        language=language,
+    )
+
+
 def build_default_registry(
     *, store: LocalFilesystemAudioStore, publisher: EventPublisher, transcriber=None
 ) -> ProcessorRegistry:
@@ -118,7 +172,10 @@ def build_components(env: Optional[Dict[str, str]] = None, *, transcriber=None) 
     try:
         publisher = publisher_from_env(env)  # 缺 KAFKA_BOOTSTRAP → 抛出，下方释放 engine
         store = LocalFilesystemAudioStore(resolve_storage_root(env))
-        registry = build_default_registry(store=store, publisher=publisher, transcriber=transcriber)
+        effective_transcriber = transcriber if transcriber is not None else _build_transcriber(env)
+        registry = build_default_registry(
+            store=store, publisher=publisher, transcriber=effective_transcriber
+        )
         runner = WorkerRunner(registry)
         config = RuntimeConfig.from_env(env)
         collector = _build_collector(env, session_factory)
