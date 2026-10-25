@@ -35,6 +35,7 @@ from services.api.app.db import jobs
 from services.api.app.db.analysis import persist_analysis
 from services.api.app.db.indexing import mark_episode_indexed
 from services.api.app.db.segments import replace_episode_segments
+from services.api.app.db.topic_releases import active_release_id
 from services.api.app.db.state_machine import (
     EPISODE_TRANSITIONS,
     InvalidTransitionError,
@@ -343,8 +344,8 @@ class WorkerRunner:
     ) -> Optional[SegmentAnalyzedSnapshot]:
         """从 MySQL 组装 `SegmentAnalyzed` 发布快照（不重放历史事件）。
 
-        `topic_ids` 取该 Episode 全部分段的 topic 去重并集；`summary_ref` 仅在
-        `episodes.summary` 已落库时给出（`mysql://episodes/{id}#summary`）。
+        `topic_ids` 取该 Episode 全部分段在**当前有效 release**下的 topic 去重并集；
+        无有效 release → 空（不混版本）。`summary_ref` 仅在 `episodes.summary` 已落库时给出。
         """
         if not episode_id:
             return None
@@ -354,12 +355,16 @@ class WorkerRunner:
                     select(Segment.id).where(Segment.episode_id == episode_id).order_by(Segment.id)
                 ).scalars().all()
             )
+            active = active_release_id(session)
             topic_ids: List[str] = []
-            if segment_ids:
+            if segment_ids and active is not None:
                 topic_ids = list(
                     session.execute(
                         select(SegmentTopic.topic_id)
-                        .where(SegmentTopic.segment_id.in_(segment_ids))
+                        .where(
+                            SegmentTopic.segment_id.in_(segment_ids),
+                            SegmentTopic.release_id == active,
+                        )
                         .distinct()
                     ).scalars().all()
                 )
@@ -380,7 +385,7 @@ class WorkerRunner:
     def _load_index_snapshot(
         session_factory: SessionFactory, episode_id: Optional[str]
     ) -> Optional[IndexSnapshot]:
-        """组装某 Episode 的只读索引快照（元数据 + 片段 + 向量 + 主题）。"""
+        """组装某 Episode 的只读索引快照（元数据 + 片段 + 向量 + **当前有效 release 的主题**）。"""
         if not episode_id:
             return None
         with session_factory() as session:
@@ -409,6 +414,7 @@ class WorkerRunner:
             vectors: dict = {}
             assignments: dict = {}
             topic_names: dict = {}
+            active = active_release_id(session)
             if segment_ids:
                 for embedding in session.execute(
                     select(VectorEmbedding).where(
@@ -417,12 +423,18 @@ class WorkerRunner:
                     )
                 ).scalars().all():
                     vectors[embedding.ref_id] = _unpack_vector(embedding.embedding, embedding.dim)
-                for assignment in session.execute(
-                    select(SegmentTopic).where(SegmentTopic.segment_id.in_(segment_ids))
-                ).scalars().all():
-                    assignments.setdefault(assignment.segment_id, []).append(assignment.topic_id)
-                for topic in session.execute(select(Topic)).scalars().all():
-                    topic_names[topic.id] = topic.name
+                if active is not None:
+                    for assignment in session.execute(
+                        select(SegmentTopic).where(
+                            SegmentTopic.segment_id.in_(segment_ids),
+                            SegmentTopic.release_id == active,
+                        )
+                    ).scalars().all():
+                        assignments.setdefault(assignment.segment_id, []).append(assignment.topic_id)
+                    for topic in session.execute(
+                        select(Topic).where(Topic.release_id == active)
+                    ).scalars().all():
+                        topic_names[topic.id] = topic.name
 
             segments: List[IndexSegment] = []
             all_topic_ids: List[str] = []

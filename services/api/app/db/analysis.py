@@ -1,13 +1,14 @@
-"""Analyzer 结果持久化（幂等覆盖，OP-011）。
+"""Analyzer 结果持久化（幂等覆盖，OP-011 / OP-014 职责隔离）。
 
-- 以**鸭子类型**消费 `AnalysisResult`（避免 api 层依赖 worker 类型）：需具
-  `analyzed_segment_ids / topics / segment_topics / claims / embeddings / summary / chapters`。
-- 幂等策略（重跑可安全覆盖）：
-  - `claims` / `segment_topics`：先删该 Episode 全部 segment 的旧记录，再插入（文档 §4.1「重跑替换旧 claims」；
-    schema 无软删列，故为同事务「先删后插」，与 `segments` 仓储一致）。
-  - `vector_embeddings`：按 `(ref_id, kind)` 先删后插；`id = f"{kind}_{ref_id}"`。
-  - `topics`：按 `id` upsert，并回填 `embedding_id = f"TOPIC_{topic_id}"`。
-  - `episodes.summary`：写入本次摘要。
+**职责边界（OP-014）**：Spark 全局主题聚类是 `topics` / `segment_topics` / TOPIC 向量的**权威来源**。
+本模块**不再**创建、删除或覆盖这些全局主题数据；只持久化在线分析结果：
+- `claims`：先删该 Episode 全部 segment 的旧记录，再插入（文档 §4.1）。
+- `vector_embeddings`（**仅 `kind=SEGMENT`**）：按 `(ref_id, kind)` 先删后插，`id = f"{kind}_{ref_id}"`。
+- `episodes.summary`：写入本次摘要。
+
+**禁止**：写入/删除 `topics`、`segment_topics`、`kind=TOPIC` 向量（由 Spark 发布流程负责）。
+`AnalysisResult.topics/segment_topics` 字段保留以兼容事件与 Fake Provider，但**不落库**。
+
 - **不 commit**（事务由调用方 = Runner 控制）。
 - 向量以 float32 小端二进制落库（`struct.pack("<{n}f", *v)`，非 base64/JSON）。
 """
@@ -22,8 +23,6 @@ from sqlalchemy.orm import Session
 from services.api.app.models.claim import Claim, Stance
 from services.api.app.models.embedding import EmbeddingKind, VectorEmbedding
 from services.api.app.models.episode import Episode
-from services.api.app.models.segment_topic import SegmentTopic
-from services.api.app.models.topic import Topic
 
 
 def _pack(vector) -> bytes:
@@ -32,56 +31,20 @@ def _pack(vector) -> bytes:
 
 
 def persist_analysis(session: Session, *, episode_id: str, analysis) -> Dict[str, int]:
-    """以确定性覆盖写入某 Episode 的分析结果，返回各部分计数。"""
+    """持久化在线分析结果（claims / SEGMENT 向量 / summary）；**不触碰全局主题表**。"""
     segment_ids = list(analysis.analyzed_segment_ids)
-    topic_ids = [t.id for t in analysis.topics]
 
-    # 1) 清理旧记录（按 Episode 的 segment 与本次 topic 集合）
+    # 1) 清理旧记录（仅 claims 与 SEGMENT 向量；不删 segment_topics / TOPIC 向量）
     if segment_ids:
         session.execute(delete(Claim).where(Claim.segment_id.in_(segment_ids)))
-        session.execute(delete(SegmentTopic).where(SegmentTopic.segment_id.in_(segment_ids)))
         session.execute(
             delete(VectorEmbedding).where(
                 VectorEmbedding.kind == EmbeddingKind.SEGMENT,
                 VectorEmbedding.ref_id.in_(segment_ids),
             )
         )
-    if topic_ids:
-        session.execute(
-            delete(VectorEmbedding).where(
-                VectorEmbedding.kind == EmbeddingKind.TOPIC,
-                VectorEmbedding.ref_id.in_(topic_ids),
-            )
-        )
 
-    # 2) topics upsert + 回填 embedding_id
-    for topic in analysis.topics:
-        obj = session.get(Topic, topic.id)
-        if obj is None:
-            obj = Topic(
-                id=topic.id,
-                name=topic.name,
-                slug=topic.slug,
-                embedding_id=f"TOPIC_{topic.id}",
-            )
-            session.add(obj)
-        else:
-            obj.name = topic.name
-            if topic.slug is not None:
-                obj.slug = topic.slug
-            obj.embedding_id = f"TOPIC_{topic.id}"
-
-    # 3) segment_topics
-    for assignment in analysis.segment_topics:
-        session.add(
-            SegmentTopic(
-                segment_id=assignment.segment_id,
-                topic_id=assignment.topic_id,
-                score=assignment.score,
-            )
-        )
-
-    # 4) claims
+    # 2) claims
     for claim in analysis.claims:
         session.add(
             Claim(
@@ -96,8 +59,11 @@ def persist_analysis(session: Session, *, episode_id: str, analysis) -> Dict[str
             )
         )
 
-    # 5) vector_embeddings
+    # 3) vector_embeddings：仅 SEGMENT（跳过 TOPIC，交给 Spark 发布流程）
+    segment_embeddings = 0
     for embedding in analysis.embeddings:
+        if embedding.kind != EmbeddingKind.SEGMENT.value:
+            continue
         session.add(
             VectorEmbedding(
                 id=f"{embedding.kind}_{embedding.ref_id}",
@@ -108,8 +74,9 @@ def persist_analysis(session: Session, *, episode_id: str, analysis) -> Dict[str
                 embedding=_pack(embedding.vector),
             )
         )
+        segment_embeddings += 1
 
-    # 6) episodes.summary
+    # 4) episodes.summary
     if analysis.summary is not None:
         episode = session.get(Episode, episode_id)
         if episode is not None:
@@ -117,8 +84,6 @@ def persist_analysis(session: Session, *, episode_id: str, analysis) -> Dict[str
 
     session.flush()
     return {
-        "topics": len(analysis.topics),
-        "segment_topics": len(analysis.segment_topics),
         "claims": len(analysis.claims),
-        "embeddings": len(analysis.embeddings),
+        "segment_embeddings": segment_embeddings,
     }

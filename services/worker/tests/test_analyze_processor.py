@@ -4,12 +4,13 @@ from sqlalchemy import create_engine, func, select, update
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from services.api.app.db import jobs
+from services.api.app.db import jobs, topic_releases
 from services.api.app.db.analysis import persist_analysis
 from services.api.app.db.base import Base
 from services.api.app.db.repository import get_or_create_episode, get_or_create_podcast
 from services.api.app.db.segments import replace_episode_segments
 from services.api.app.db.state_machine import transition_episode
+from services.api.app.db.topic_releases import active_release_id
 from services.api.app.models.claim import Claim
 from services.api.app.models.embedding import EmbeddingKind, VectorEmbedding
 from services.api.app.models.episode import Episode, EpisodeStatus
@@ -190,11 +191,42 @@ def test_persist_analysis_is_idempotent():
     second = _counts(sf)
 
     assert first == second
-    assert first["segment_embeddings"] == 2 and first["topic_embeddings"] >= 1
-    assert first["claims"] == 2 and first["segment_topics"] >= 2
+    # 只写 claims 与 SEGMENT 向量；**不写** topics / segment_topics / TOPIC 向量（Spark 权威）
+    assert first["segment_embeddings"] == 2 and first["claims"] == 2
+    assert first["topics"] == 0 and first["segment_topics"] == 0 and first["topic_embeddings"] == 0
+
+
+def test_analyzer_does_not_touch_published_topics():
+    """在线 Analyzer 不得创建/删除/覆盖 Spark 已发布的全局主题与关联。"""
+    sf = _sf()
+    _seed_analyze(sf)
     with sf() as s:
-        topic = s.execute(select(Topic)).scalars().first()
-        assert topic.embedding_id == f"TOPIC_{topic.id}"
+        topic_releases.begin_release(s, release_id="rel1", run_id="run1")
+        topic_releases.add_topic(
+            s, release_id="rel1", topic_id="spark_t1", name="SparkTopic",
+            embedding_id="TOPIC_spark_t1",
+        )
+        topic_releases.add_segment_topic(
+            s, release_id="rel1", segment_id="ep1_seg0", topic_id="spark_t1", score=0.9
+        )
+        topic_releases.publish_release(s, "rel1")
+        s.commit()
+
+    registry = ProcessorRegistry()
+    registry.register(_analyzer())
+    assert WorkerRunner(registry).run_once(sf, job_types=[JobType.ANALYZE]).status == "succeeded"
+
+    with sf() as s:
+        topic = s.get(Topic, "spark_t1")
+        assert topic is not None and topic.name == "SparkTopic" and topic.release_id == "rel1"
+        links = s.execute(
+            select(SegmentTopic).where(SegmentTopic.topic_id == "spark_t1")
+        ).scalars().all()
+        assert len(links) == 1 and links[0].release_id == "rel1"  # 已发布关联未被删除
+        assert active_release_id(s) == "rel1"
+        # FakeTopicProvider 的临时主题未污染全局表
+        assert s.get(Topic, "spark_t1") is not None
+        assert s.scalar(select(func.count()).select_from(Topic)) == 1
 
 
 # ---- 集成：Runner 全链 ----
