@@ -104,12 +104,40 @@ def _build_transcriber(env: Optional[Dict[str, str]] = None):
     )
 
 
+def _build_analyzer(env: Optional[Dict[str, str]] = None):
+    """按 `ANALYZE_ENABLED` 决定是否注册 Analyzer Processor。默认关闭。
+
+    启用时使用**离线 Fake Providers**（不做真实 embedding/LLM，仅打通流程）；
+    未启用 → 返回 `None`（不注册 ANALYZE、不构建任何 Provider）。
+    """
+    source = env if env is not None else os.environ
+    if not _env_flag(source, "ANALYZE_ENABLED", False):
+        logger.info("ANALYZE_ENABLED 未开启：不注册 ANALYZE、不构建 Fake Providers")
+        return None
+
+    from services.worker.analyze_processor import AnalyzerProcessor
+    from services.worker.analyzers import (
+        FakeClaimExtractor,
+        FakeEmbeddingProvider,
+        FakeSummaryProvider,
+        FakeTopicProvider,
+    )
+
+    return AnalyzerProcessor(
+        FakeEmbeddingProvider(),
+        FakeTopicProvider(),
+        FakeClaimExtractor(),
+        FakeSummaryProvider(),
+    )
+
+
 def build_default_registry(
-    *, store: LocalFilesystemAudioStore, publisher: EventPublisher, transcriber=None
+    *, store: LocalFilesystemAudioStore, publisher: EventPublisher, transcriber=None, analyzer=None
 ) -> ProcessorRegistry:
-    """生产默认注册集：**仅 `DOWNLOAD` + `PUBLISH_EVENT`**。
+    """生产默认注册集：**`DOWNLOAD` + `PUBLISH_EVENT`**。
 
     `TRANSCRIBE` 仅在显式传入真实 `transcriber` 时注册（默认不注册）。
+    `ANALYZE` 仅在显式传入 `analyzer` 时注册（默认不注册，需 `ANALYZE_ENABLED`）。
     """
     registry = ProcessorRegistry()
     registry.register(DownloadProcessor(store))
@@ -118,6 +146,8 @@ def build_default_registry(
         from services.worker.transcribe_processor import TranscribeProcessor
 
         registry.register(TranscribeProcessor(store, transcriber))
+    if analyzer is not None:
+        registry.register(analyzer)
     return registry
 
 
@@ -165,7 +195,9 @@ class WorkerComponents:
             self.engine.dispose()
 
 
-def build_components(env: Optional[Dict[str, str]] = None, *, transcriber=None) -> WorkerComponents:
+def build_components(
+    env: Optional[Dict[str, str]] = None, *, transcriber=None, analyzer=None
+) -> WorkerComponents:
     """构建全部资源；**中途失败自动释放已创建资源**（engine / publisher）。"""
     session_factory, engine = session_factory_from_env(env)  # 缺 DATABASE_URL → 此步抛出、无资源泄漏
     publisher: Optional[EventPublisher] = None
@@ -173,8 +205,12 @@ def build_components(env: Optional[Dict[str, str]] = None, *, transcriber=None) 
         publisher = publisher_from_env(env)  # 缺 KAFKA_BOOTSTRAP → 抛出，下方释放 engine
         store = LocalFilesystemAudioStore(resolve_storage_root(env))
         effective_transcriber = transcriber if transcriber is not None else _build_transcriber(env)
+        effective_analyzer = analyzer if analyzer is not None else _build_analyzer(env)
         registry = build_default_registry(
-            store=store, publisher=publisher, transcriber=effective_transcriber
+            store=store,
+            publisher=publisher,
+            transcriber=effective_transcriber,
+            analyzer=effective_analyzer,
         )
         runner = WorkerRunner(registry)
         config = RuntimeConfig.from_env(env)

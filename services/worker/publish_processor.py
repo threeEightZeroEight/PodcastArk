@@ -14,10 +14,12 @@ from services.api.app.models.processing_job import JobType
 from services.worker.events import (
     EVENT_EPISODE_DISCOVERED,
     EVENT_JOB_FAILED,
+    EVENT_SEGMENT_ANALYZED,
     EventPublisher,
     EventRebuildError,
     build_episode_discovered,
     build_job_failed,
+    build_segment_analyzed,
 )
 from services.worker.processors import (
     NonRetryableError,
@@ -38,6 +40,18 @@ class PublishEventProcessor:
             event = self._build(build_episode_discovered, context.episode, event_type)
         elif event_type == EVENT_JOB_FAILED:
             event = self._build(build_job_failed, context.source_job, event_type)
+        elif event_type == EVENT_SEGMENT_ANALYZED:
+            snapshot = context.analysis_snapshot
+            if snapshot is None:
+                raise NonRetryableError("SegmentAnalyzed 缺少组装快照")
+            # chapters 当前无持久化来源，MVP 发空数组（契约允许）；payload 从 MySQL 组装重建。
+            event = build_segment_analyzed(
+                snapshot.episode_id,
+                analyzed_segment_ids=snapshot.analyzed_segment_ids,
+                topic_ids=snapshot.topic_ids,
+                summary_ref=snapshot.summary_ref,
+                chapters=[],
+            )
         else:
             raise NonRetryableError(f"未知或缺失 event_type：{event_type!r}")
 

@@ -31,6 +31,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from services.api.app.db import jobs
+from services.api.app.db.analysis import persist_analysis
 from services.api.app.db.segments import replace_episode_segments
 from services.api.app.db.state_machine import (
     EPISODE_TRANSITIONS,
@@ -40,7 +41,10 @@ from services.api.app.db.state_machine import (
 from services.api.app.models.episode import Episode, EpisodeStatus
 from services.api.app.models.podcast import LICENSE_STATUS_UNKNOWN, Podcast
 from services.api.app.models.processing_job import JobStatus, JobType, ProcessingJob
-from services.worker.events import EVENT_JOB_FAILED
+from services.api.app.models.segment import Segment
+from services.api.app.models.segment_topic import SegmentTopic
+from services.worker.analysis_types import SegmentAnalyzedSnapshot, SegmentSnapshot
+from services.worker.events import EVENT_JOB_FAILED, EVENT_SEGMENT_ANALYZED
 from services.worker.processors import (
     EpisodeSnapshot,
     JobSnapshot,
@@ -134,6 +138,16 @@ class WorkerRunner:
             if event_type == EVENT_JOB_FAILED
             else None
         )
+        segments = (
+            self._load_segment_snapshots(session_factory, episode_id)
+            if claimed_type == JobType.ANALYZE
+            else None
+        )
+        analysis_snapshot = (
+            self._load_segment_analyzed_snapshot(session_factory, episode_id)
+            if event_type == EVENT_SEGMENT_ANALYZED
+            else None
+        )
         context = ProcessorContext(
             job_id=job_id,
             job_type=claimed_type,
@@ -141,6 +155,8 @@ class WorkerRunner:
             event_type=event_type,
             event_ref=event_ref,
             source_job=source_job,
+            segments=segments,
+            analysis_snapshot=analysis_snapshot,
         )
         processor = self.registry.get(claimed_type)
 
@@ -167,6 +183,11 @@ class WorkerRunner:
                         episode_id=job.episode_id,
                         segments=result.transcript.segments,
                         language=result.transcript.language,
+                    )
+                # 1b) 持久化分析结果（幂等覆盖；与后续步骤同一事务）
+                if result.analysis is not None and job.episode_id:
+                    persist_analysis(
+                        session, episode_id=job.episode_id, analysis=result.analysis
                     )
                 # 2) Episode 合法状态推进
                 if result.next_episode_status is not None and job.episode_id:
@@ -248,6 +269,69 @@ class WorkerRunner:
                 job_type=job.job_type,
                 error=job.error,
                 retry_count=job.retry_count or 0,
+            )
+
+    @staticmethod
+    def _load_segment_snapshots(
+        session_factory: SessionFactory, episode_id: Optional[str]
+    ) -> List[SegmentSnapshot]:
+        """加载某 Episode 的只读 Segment 快照（供 Analyzer；按 id 稳定排序）。"""
+        if not episode_id:
+            return []
+        with session_factory() as session:
+            rows = session.execute(
+                select(Segment).where(Segment.episode_id == episode_id).order_by(Segment.id)
+            ).scalars().all()
+            return [
+                SegmentSnapshot(
+                    id=row.id,
+                    episode_id=row.episode_id,
+                    start_ms=row.start_ms,
+                    end_ms=row.end_ms,
+                    text=row.text,
+                    language=row.language,
+                    asr_confidence=row.asr_confidence,
+                )
+                for row in rows
+            ]
+
+    @staticmethod
+    def _load_segment_analyzed_snapshot(
+        session_factory: SessionFactory, episode_id: Optional[str]
+    ) -> Optional[SegmentAnalyzedSnapshot]:
+        """从 MySQL 组装 `SegmentAnalyzed` 发布快照（不重放历史事件）。
+
+        `topic_ids` 取该 Episode 全部分段的 topic 去重并集；`summary_ref` 仅在
+        `episodes.summary` 已落库时给出（`mysql://episodes/{id}#summary`）。
+        """
+        if not episode_id:
+            return None
+        with session_factory() as session:
+            segment_ids = list(
+                session.execute(
+                    select(Segment.id).where(Segment.episode_id == episode_id).order_by(Segment.id)
+                ).scalars().all()
+            )
+            topic_ids: List[str] = []
+            if segment_ids:
+                topic_ids = list(
+                    session.execute(
+                        select(SegmentTopic.topic_id)
+                        .where(SegmentTopic.segment_id.in_(segment_ids))
+                        .distinct()
+                    ).scalars().all()
+                )
+            episode = session.get(Episode, episode_id)
+            summary_ref = (
+                f"mysql://episodes/{episode_id}#summary"
+                if episode is not None and episode.summary is not None
+                else None
+            )
+            return SegmentAnalyzedSnapshot(
+                episode_id=episode_id,
+                analyzed_segment_ids=segment_ids,
+                topic_ids=topic_ids,
+                summary_ref=summary_ref,
             )
 
     @staticmethod

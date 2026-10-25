@@ -8,7 +8,8 @@
 - `AudioStore.resolve` 多候选（`MultipleAudioCandidatesError`）→ `NonRetryableError`（**不可重试**）。
 - 引擎临时故障（`TranscriberError`）→ **可重试**（直接上抛，Runner 走重试）。
 - 输出无效（空分段 / 起止时间非法）→ `NonRetryableError`（**确定性，不重试**）。
-- 成功 → `ProcessorResult(next_episode_status=TRANSCRIBED, transcript=result)`（转写为链路末段）。
+- 成功 → `ProcessorResult(next_episode_status=TRANSCRIBED, next_job_type=ANALYZE, transcript=result)`
+  （同一事务内推进状态并创建 `ANALYZE` 任务，衔接 Analyzer）。
 """
 from __future__ import annotations
 
@@ -89,5 +90,6 @@ class TranscribeProcessor:
         _validate_transcript(result)
         return ProcessorResult(
             next_episode_status=EpisodeStatus.TRANSCRIBED,
+            next_job_type=JobType.ANALYZE,
             transcript=result,
         )

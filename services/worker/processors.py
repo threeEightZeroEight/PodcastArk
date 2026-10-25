@@ -13,6 +13,11 @@ from typing import Dict, List, Optional, Protocol, runtime_checkable
 
 from services.api.app.models.episode import EpisodeStatus
 from services.api.app.models.processing_job import JobType
+from services.worker.analysis_types import (
+    AnalysisResult,
+    SegmentAnalyzedSnapshot,
+    SegmentSnapshot,
+)
 from services.worker.events import EventIntent
 from services.worker.transcriber import TranscriptResult
 
@@ -60,6 +65,8 @@ class ProcessorContext:
     event_type: Optional[str] = None
     event_ref: Optional[str] = None
     source_job: Optional[JobSnapshot] = None
+    segments: Optional[List[SegmentSnapshot]] = None
+    analysis_snapshot: Optional[SegmentAnalyzedSnapshot] = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +81,7 @@ class ProcessorResult:
     next_job_type: Optional[JobType] = None
     transcript: Optional[TranscriptResult] = None
     events: List[EventIntent] = field(default_factory=list)
+    analysis: Optional[AnalysisResult] = None
 
 
 @runtime_checkable
