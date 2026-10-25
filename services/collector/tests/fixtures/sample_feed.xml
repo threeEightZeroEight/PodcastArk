@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  合成测试样例（SYNTHETIC TEST FIXTURE，非真实数据）。
+  仅用于单元测试解析 / 标准化 / 去重逻辑，URL 均指向 example.invalid（保留域名，不可访问）。
+-->
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <channel>
+    <title>Synthetic Test Feed</title>
+    <link>https://example.invalid/feed</link>
+    <description>Synthetic sample for tests only (not real data).</description>
+
+    <item>
+      <title>Episode A</title>
+      <guid>guid-a</guid>
+      <enclosure url="https://example.invalid/a.mp3" length="1" type="audio/mpeg"/>
+      <pubDate>Mon, 06 Oct 2025 08:00:00 GMT</pubDate>
+      <itunes:duration>3600</itunes:duration>
+    </item>
+
+    <item>
+      <title>Episode B</title>
+      <guid>guid-b</guid>
+      <enclosure url="https://example.invalid/b.mp3" length="1" type="audio/mpeg"/>
+      <pubDate>Tue, 07 Oct 2025 09:30:00 GMT</pubDate>
+      <itunes:duration>1:00:00</itunes:duration>
+    </item>
+
+    <item>
+      <title>Episode C (no guid, has link)</title>
+      <link>https://example.invalid/c</link>
+      <enclosure url="https://example.invalid/c.mp3" length="1" type="audio/mpeg"/>
+      <pubDate>Wed, 08 Oct 2025 10:00:00 GMT</pubDate>
+      <itunes:duration>00:05:30</itunes:duration>
+    </item>
+
+    <item>
+      <title>Episode D (no enclosure - should be skipped)</title>
+      <guid>guid-d</guid>
+      <pubDate>Thu, 09 Oct 2025 11:00:00 GMT</pubDate>
+    </item>
+
+    <item>
+      <title>Episode A duplicate (same guid as A)</title>
+      <guid>guid-a</guid>
+      <enclosure url="https://example.invalid/a.mp3" length="1" type="audio/mpeg"/>
+      <pubDate>Mon, 06 Oct 2025 08:00:00 GMT</pubDate>
+      <itunes:duration>3600</itunes:duration>
+    </item>
+  </channel>
+</rss>
