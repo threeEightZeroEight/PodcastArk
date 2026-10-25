@@ -7,11 +7,13 @@ Processor 契约（OP-008）：
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Dict, List, Optional, Protocol, runtime_checkable
 
 from services.api.app.models.episode import EpisodeStatus
 from services.api.app.models.processing_job import JobType
+from services.worker.events import EventIntent
 from services.worker.transcriber import TranscriptResult
 
 
@@ -35,6 +37,19 @@ class EpisodeSnapshot:
     title: Optional[str]
     allowed_for_processing: bool = False
     license_status: str = "unknown"
+    published_at: Optional[datetime] = None
+    duration_sec: Optional[int] = None
+
+
+@dataclass(frozen=True, slots=True)
+class JobSnapshot:
+    """执行阶段的**只读** Job 快照（供 `JobFailed` 事件重建）。"""
+
+    id: str
+    episode_id: Optional[str]
+    job_type: JobType
+    error: Optional[str]
+    retry_count: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +57,9 @@ class ProcessorContext:
     job_id: str
     job_type: JobType
     episode: Optional[EpisodeSnapshot]
+    event_type: Optional[str] = None
+    event_ref: Optional[str] = None
+    source_job: Optional[JobSnapshot] = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +73,7 @@ class ProcessorResult:
     next_episode_status: Optional[EpisodeStatus] = None
     next_job_type: Optional[JobType] = None
     transcript: Optional[TranscriptResult] = None
+    events: List[EventIntent] = field(default_factory=list)
 
 
 @runtime_checkable

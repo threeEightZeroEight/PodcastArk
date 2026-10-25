@@ -63,6 +63,7 @@ def transition_episode(
 class HandoffResult:
     new_jobs: int
     skipped: int
+    event_jobs: int = 0
 
 
 def handoff_discovered_episodes(
@@ -83,6 +84,7 @@ def handoff_discovered_episodes(
 
     new_jobs = 0
     skipped = 0
+    event_jobs = 0
     for episode_id in episode_ids:
         result = session.execute(
             update(Episode)
@@ -95,11 +97,38 @@ def handoff_discovered_episodes(
         if result.rowcount == 1:
             create_job(session, episode_id=episode_id, job_type=job_type)
             new_jobs += 1
+            # 与状态变更、DOWNLOAD 交接任务**同一事务**创建 EpisodeDiscovered 发布任务（仅首次成功交接时）
+            if _create_event_job_once(session, episode_id):
+                event_jobs += 1
         else:
             skipped += 1
 
     session.flush()
-    return HandoffResult(new_jobs=new_jobs, skipped=skipped)
+    return HandoffResult(new_jobs=new_jobs, skipped=skipped, event_jobs=event_jobs)
+
+
+def _create_event_job_once(session: Session, episode_id: str) -> bool:
+    """幂等创建 `EpisodeDiscovered` 发布任务（已存在则跳过）；返回是否新建。
+
+    事件身份写入 `processing_jobs.event_type/event_ref`（不使用 `error` 字段承载事件身份）。
+    """
+    event_type = "EpisodeDiscovered"  # 对齐契约事件名（packages/contracts/events/episode_discovered.json）
+    existing = session.execute(
+        select(ProcessingJob).where(
+            ProcessingJob.event_type == event_type,
+            ProcessingJob.event_ref == episode_id,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return False
+    create_job(
+        session,
+        episode_id=episode_id,
+        job_type=JobType.PUBLISH_EVENT,
+        event_type=event_type,
+        event_ref=episode_id,
+    )
+    return True
 
 
 def recover_failed_episode(

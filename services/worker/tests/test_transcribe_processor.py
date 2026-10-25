@@ -181,8 +181,11 @@ def test_download_chains_transcribe_job_atomically(tmp_path):
     assert out.status == "succeeded"
     with sf() as s:
         all_jobs = s.execute(select(ProcessingJob)).scalars().all()
-        assert sorted(j.job_type.value for j in all_jobs) == ["DOWNLOAD", "TRANSCRIBE"]
-        by_type = {j.job_type: j for j in all_jobs}
+        # 含 handoff 创建的 EpisodeDiscovered 事件任务
+        assert {"DOWNLOAD", "TRANSCRIBE"} <= {j.job_type.value for j in all_jobs}
+        by_type = {}
+        for j in all_jobs:
+            by_type.setdefault(j.job_type, j)
         assert by_type[JobType.DOWNLOAD].status == JobStatus.SUCCESS
         assert by_type[JobType.TRANSCRIBE].status == JobStatus.PENDING  # 同一事务创建
         assert s.get(Episode, "ep1").status == EpisodeStatus.TRANSCRIBING
@@ -210,7 +213,13 @@ def test_full_chain_persists_segments_and_transcribed(tmp_path):
         assert [g.id for g in segs] == ["ep1_seg0", "ep1_seg1"]
         assert (segs[0].start_ms, segs[0].end_ms, segs[0].text) == (0, 1000, "segment 0")
         assert segs[0].language == "en"
-        assert {j.status for j in s.execute(select(ProcessingJob)).scalars().all()} == {JobStatus.SUCCESS}
+        statuses = {
+            j.job_type: j.status
+            for j in s.execute(select(ProcessingJob)).scalars().all()
+            if j.job_type in (JobType.DOWNLOAD, JobType.TRANSCRIBE)
+        }
+        assert statuses[JobType.DOWNLOAD] == JobStatus.SUCCESS
+        assert statuses[JobType.TRANSCRIBE] == JobStatus.SUCCESS
 
 
 def test_runner_unauthorized_transcribe_is_terminal(tmp_path):
@@ -223,7 +232,9 @@ def test_runner_unauthorized_transcribe_is_terminal(tmp_path):
     out = WorkerRunner(registry).run_once(sf, job_types=[JobType.TRANSCRIBE])
     assert out.status == "non_retryable"
     with sf() as s:
-        job = s.execute(select(ProcessingJob)).scalars().one()
+        job = s.execute(
+            select(ProcessingJob).where(ProcessingJob.job_type == JobType.TRANSCRIBE)
+        ).scalars().one()
         assert job.status == JobStatus.FAILED and job.retry_count == 0
         assert s.get(Episode, "ep1").status == EpisodeStatus.FAILED
 

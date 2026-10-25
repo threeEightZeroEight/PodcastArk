@@ -40,8 +40,10 @@ from services.api.app.db.state_machine import (
 from services.api.app.models.episode import Episode, EpisodeStatus
 from services.api.app.models.podcast import LICENSE_STATUS_UNKNOWN, Podcast
 from services.api.app.models.processing_job import JobStatus, JobType, ProcessingJob
+from services.worker.events import EVENT_JOB_FAILED
 from services.worker.processors import (
     EpisodeSnapshot,
+    JobSnapshot,
     NonRetryableError,
     ProcessorContext,
     ProcessorResult,
@@ -122,13 +124,23 @@ class WorkerRunner:
             job_id = claimed.id
             claimed_type = claimed.job_type
             episode_id = claimed.episode_id
+            event_type = claimed.event_type
+            event_ref = claimed.event_ref
             session.commit()
 
-        # 读取执行上下文（只读快照，含授权字段），随后关闭会话 —— 执行阶段不持有事务
+        # 读取执行上下文（只读快照，含授权字段/事件元数据），随后关闭会话 —— 执行阶段不持有事务
+        source_job = (
+            self._load_job_snapshot(session_factory, event_ref)
+            if event_type == EVENT_JOB_FAILED
+            else None
+        )
         context = ProcessorContext(
             job_id=job_id,
             job_type=claimed_type,
             episode=self._load_episode_snapshot(session_factory, episode_id),
+            event_type=event_type,
+            event_ref=event_ref,
+            source_job=source_job,
         )
         processor = self.registry.get(claimed_type)
 
@@ -167,6 +179,14 @@ class WorkerRunner:
                 if result.next_job_type is not None:
                     jobs.create_job(
                         session, episode_id=job.episode_id, job_type=result.next_job_type
+                    )
+                # 5) 事件发布任务（与链路任务同一事务创建，任一步失败整体回滚）
+                for intent in result.events:
+                    self._create_event_job(
+                        session,
+                        event_type=intent.event_type,
+                        event_ref=intent.event_ref,
+                        episode_id=job.episode_id,
                     )
                 session.commit()
         except Exception as exc:  # noqa: BLE001
@@ -207,7 +227,53 @@ class WorkerRunner:
                 title=episode.title,
                 allowed_for_processing=bool(podcast.allowed_for_processing) if podcast else False,
                 license_status=podcast.license_status if podcast else LICENSE_STATUS_UNKNOWN,
+                published_at=episode.published_at,
+                duration_sec=episode.duration_sec,
             )
+
+    @staticmethod
+    def _load_job_snapshot(
+        session_factory: SessionFactory, job_id: Optional[str]
+    ) -> Optional[JobSnapshot]:
+        """加载来源失败 Job 的只读快照（供 `JobFailed` 事件重建）。"""
+        if not job_id:
+            return None
+        with session_factory() as session:
+            job = session.get(ProcessingJob, job_id)
+            if job is None:
+                return None
+            return JobSnapshot(
+                id=job.id,
+                episode_id=job.episode_id,
+                job_type=job.job_type,
+                error=job.error,
+                retry_count=job.retry_count or 0,
+            )
+
+    @staticmethod
+    def _create_event_job(
+        session: Session,
+        *,
+        event_type: str,
+        event_ref: str,
+        episode_id: Optional[str],
+    ) -> Optional[ProcessingJob]:
+        """幂等创建事件发布任务：`(event_type, event_ref)` 已存在则跳过（防重复与唯一约束冲突）。"""
+        existing = session.execute(
+            select(ProcessingJob).where(
+                ProcessingJob.event_type == event_type,
+                ProcessingJob.event_ref == event_ref,
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            return existing
+        return jobs.create_job(
+            session,
+            episode_id=episode_id,
+            job_type=JobType.PUBLISH_EVENT,
+            event_type=event_type,
+            event_ref=event_ref,
+        )
 
     def _persist_failure(
         self, session_factory: SessionFactory, job_id: str, error: str
@@ -219,6 +285,15 @@ class WorkerRunner:
                 return
             try:
                 jobs.fail_job(session, job, error=error, max_retries=self.max_retries)
+                # 终态失败（重试耗尽）→ 同事务创建 JobFailed 发布任务；
+                # 仅当失败 job 自身 **不是** PUBLISH_EVENT（避免自激/递归）。
+                if job.status == JobStatus.FAILED and job.job_type != JobType.PUBLISH_EVENT:
+                    self._create_event_job(
+                        session,
+                        event_type=EVENT_JOB_FAILED,
+                        event_ref=job.id,
+                        episode_id=job.episode_id,
+                    )
             except Exception:  # noqa: BLE001 - 失败记录写入失败则回滚，不误报完成
                 session.rollback()
                 return
@@ -236,16 +311,26 @@ class WorkerRunner:
             if JobStatus.FAILED not in jobs.JOB_TRANSITIONS.get(job.status, set()):
                 session.rollback()
                 return
+            is_publish_event = job.job_type == JobType.PUBLISH_EVENT
             job.status = JobStatus.FAILED
             job.error = error
             job.finished_at = _now()
-            if job.episode_id:
+            # S2：PUBLISH_EVENT 的失败**不**置 Episode FAILED（保持已完成业务状态）
+            if job.episode_id and not is_publish_event:
                 episode = session.get(Episode, job.episode_id)
                 if (
                     episode is not None
                     and EpisodeStatus.FAILED in EPISODE_TRANSITIONS.get(episode.status, set())
                 ):
                     transition_episode(session, episode, EpisodeStatus.FAILED)
+            # 终态失败 → 同事务创建 JobFailed 发布任务；PUBLISH_EVENT 自身失败不递归
+            if not is_publish_event:
+                self._create_event_job(
+                    session,
+                    event_type=EVENT_JOB_FAILED,
+                    event_ref=job.id,
+                    episode_id=job.episode_id,
+                )
             session.commit()
 
 

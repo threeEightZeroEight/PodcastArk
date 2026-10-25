@@ -183,7 +183,9 @@ def test_runner_non_retryable_terminal_and_consistent(tmp_path):
     outcome = WorkerRunner(registry).run_once(sf)
     assert outcome.status == "non_retryable"
     with sf() as s:
-        job = s.execute(select(ProcessingJob)).scalars().one()
+        job = s.execute(
+            select(ProcessingJob).where(ProcessingJob.job_type == JobType.DOWNLOAD)
+        ).scalars().one()
         assert job.status == JobStatus.FAILED and job.retry_count == 0  # 不消耗重试
         assert s.get(Episode, "ep1").status == EpisodeStatus.FAILED
 

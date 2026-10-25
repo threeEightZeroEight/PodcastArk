@@ -65,8 +65,14 @@ def create_job(
     episode_id: Optional[str],
     job_type: JobType,
     status: JobStatus = JobStatus.PENDING,
+    event_type: Optional[str] = None,
+    event_ref: Optional[str] = None,
 ) -> ProcessingJob:
-    """创建任务（仅允许初始 `PENDING`）。"""
+    """创建任务（仅允许初始 `PENDING`）。
+
+    `event_type`/`event_ref` 为**可选**（仅 `PUBLISH_EVENT` 任务使用），默认 `None`，
+    不影响既有调用方的行为。
+    """
     if status != JobStatus.PENDING:
         raise ValueError("新建任务的初始状态必须为 PENDING")
     job = ProcessingJob(
@@ -75,6 +81,8 @@ def create_job(
         job_type=job_type,
         status=status,
         retry_count=0,
+        event_type=event_type,
+        event_ref=event_ref,
     )
     session.add(job)
     session.flush()

@@ -11,7 +11,7 @@ from __future__ import annotations
 import enum
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, Integer, String, Text
+from sqlalchemy import DateTime, Enum, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from services.api.app.db.base import Base
@@ -36,6 +36,9 @@ class JobStatus(str, enum.Enum):
 
 class ProcessingJob(Base):
     __tablename__ = "processing_jobs"
+    __table_args__ = (
+        UniqueConstraint("event_type", "event_ref", name="uq_job_event"),
+    )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     episode_id: Mapped[str | None] = mapped_column(String(64), index=True)
@@ -54,4 +57,6 @@ class ProcessingJob(Base):
     )
     error: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime | None] = mapped_column(DateTime)
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)    # 事件元数据（仅 PUBLISH_EVENT 任务使用；其余为 NULL）。
+    event_type: Mapped[str | None] = mapped_column(String(64))
+    event_ref: Mapped[str | None] = mapped_column(String(64))

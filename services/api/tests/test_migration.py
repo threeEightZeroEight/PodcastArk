@@ -70,3 +70,24 @@ def test_migration_segments_downgrade(tmp_path):
     command.downgrade(cfg, "0002_processing_jobs")
     insp = inspect(create_engine(url))
     assert "segments" not in set(insp.get_table_names())
+
+def test_migration_creates_job_event_metadata(tmp_path):
+    url = f"sqlite:///{tmp_path / 'evt.db'}"
+    _upgrade(url)
+    insp = inspect(create_engine(url))
+    cols = {c["name"] for c in insp.get_columns("processing_jobs")}
+    assert {"event_type", "event_ref"} <= cols
+    uqs = {tuple(u["column_names"]) for u in insp.get_unique_constraints("processing_jobs")}
+    assert ("event_type", "event_ref") in uqs
+
+
+def test_migration_job_event_metadata_downgrade(tmp_path):
+    url = f"sqlite:///{tmp_path / 'evt2.db'}"
+    cfg = Config()
+    cfg.set_main_option("script_location", str(ALEMBIC_DIR))
+    cfg.set_main_option("sqlalchemy.url", url)
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "0003_segments")
+    insp = inspect(create_engine(url))
+    cols = {c["name"] for c in insp.get_columns("processing_jobs")}
+    assert "event_type" not in cols and "event_ref" not in cols

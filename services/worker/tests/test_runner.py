@@ -60,9 +60,18 @@ def test_run_once_success_transitions_and_completes():
     assert outcome.status == "succeeded"
 
     with sf() as s:
-        job = s.execute(select(ProcessingJob)).scalars().one()
+        job = s.execute(
+            select(ProcessingJob).where(ProcessingJob.job_type == JobType.DOWNLOAD)
+        ).scalars().one()
         assert job.status == JobStatus.SUCCESS and job.finished_at is not None
         assert s.get(Episode, "ep1").status == EpisodeStatus.DOWNLOADING
+
+    # handoff 还同事务创建了 EpisodeDiscovered 发布任务（PENDING）
+    with sf() as s:
+        event_job = s.execute(
+            select(ProcessingJob).where(ProcessingJob.event_type == "EpisodeDiscovered")
+        ).scalars().one()
+        assert event_job.status == JobStatus.PENDING
 
 
 def test_run_once_no_task_returns_safely():
@@ -83,16 +92,26 @@ def test_failure_retry_then_exhaust():
         assert runner.run_once(sf).status == "failed"
 
     with sf() as s:
-        job = s.execute(select(ProcessingJob)).scalars().one()
+        job = s.execute(
+            select(ProcessingJob).where(ProcessingJob.job_type == JobType.DOWNLOAD)
+        ).scalars().one()
         assert job.status == JobStatus.RETRYING and job.retry_count == 2
         # Episode 不应过早进入最终 FAILED
         assert s.get(Episode, "ep1").status == EpisodeStatus.QUEUED
 
     assert runner.run_once(sf).status == "failed"  # 第 3 次 → 耗尽
     with sf() as s:
-        job = s.execute(select(ProcessingJob)).scalars().one()
+        job = s.execute(
+            select(ProcessingJob).where(ProcessingJob.job_type == JobType.DOWNLOAD)
+        ).scalars().one()
         assert job.status == JobStatus.FAILED and job.retry_count == 3
         assert s.get(Episode, "ep1").status == EpisodeStatus.FAILED
+        # 终态失败 → 同事务创建 JobFailed 发布任务，且关联原始失败 job
+        failed_event = s.execute(
+            select(ProcessingJob).where(ProcessingJob.event_type == "JobFailed")
+        ).scalars().one()
+        assert failed_event.status == JobStatus.PENDING
+        assert failed_event.event_ref == job.id
 
 
 def test_failure_persisted_and_not_left_running():
@@ -103,7 +122,9 @@ def test_failure_persisted_and_not_left_running():
     WorkerRunner(reg).run_once(sf)
 
     with sf() as s:
-        job = s.execute(select(ProcessingJob)).scalars().one()
+        job = s.execute(
+            select(ProcessingJob).where(ProcessingJob.job_type == JobType.DOWNLOAD)
+        ).scalars().one()
         assert job.status == JobStatus.RETRYING  # 失败已独立提交、未停留在 RUNNING
         assert job.error is not None
 

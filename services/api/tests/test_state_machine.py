@@ -71,14 +71,24 @@ def test_handoff_creates_jobs_and_is_idempotent():
 
     r1 = handoff_discovered_episodes(s)
     assert r1.new_jobs == 2 and r1.skipped == 0
-    assert s.scalar(select(func.count()).select_from(ProcessingJob)) == 2
+    assert r1.event_jobs == 2  # 每个 Episode 同事务创建 1 个 EpisodeDiscovered 发布任务
+    # 4 = 2×DOWNLOAD + 2×PUBLISH_EVENT(EpisodeDiscovered)
+    assert s.scalar(select(func.count()).select_from(ProcessingJob)) == 4
     assert set(s.execute(select(Episode.status)).scalars()) == {EpisodeStatus.QUEUED}
-    assert set(s.execute(select(ProcessingJob.job_type)).scalars()) == {JobType.DOWNLOAD}
+    assert set(s.execute(select(ProcessingJob.job_type)).scalars()) == {
+        JobType.DOWNLOAD,
+        JobType.PUBLISH_EVENT,
+    }
+    # 事件元数据写入 event_type/event_ref（不使用 error 字段承载事件身份）
+    event_types = set(s.execute(select(ProcessingJob.event_type)).scalars()) - {None}
+    assert event_types == {"EpisodeDiscovered"}
+    event_refs = set(s.execute(select(ProcessingJob.event_ref)).scalars()) - {None}
+    assert event_refs == {"ep1", "ep2"}
 
-    # 第二次调用：幂等，无新增任务
+    # 第二次调用：幂等，无新增任务（含无重复事件任务）
     r2 = handoff_discovered_episodes(s)
-    assert r2.new_jobs == 0 and r2.skipped == 0
-    assert s.scalar(select(func.count()).select_from(ProcessingJob)) == 2
+    assert r2.new_jobs == 0 and r2.skipped == 0 and r2.event_jobs == 0
+    assert s.scalar(select(func.count()).select_from(ProcessingJob)) == 4
 
 
 def test_handoff_skips_non_discovered():
