@@ -27,3 +27,8 @@ dist/
 # 日志与临时
 *.log
 *.tmp
+# 本地凭据（Podcast Index API 等），绝不入库
+# 精确忽略本地凭据文件，另加有限通用模式兜底
+docs/podcastAPI
+secrets/
+*.secret
