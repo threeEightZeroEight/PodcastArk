@@ -36,3 +36,15 @@ def test_migration_creates_expected_schema(tmp_path):
 
     uqs = {tuple(u["column_names"]) for u in insp.get_unique_constraints("episodes")}
     assert ("podcast_id", "guid") in uqs
+
+def test_migration_creates_processing_jobs(tmp_path):
+    url = f"sqlite:///{tmp_path / 'jobs.db'}"
+    _upgrade(url)
+    insp = inspect(create_engine(url))
+    assert "processing_jobs" in set(insp.get_table_names())
+
+    cols = {c["name"] for c in insp.get_columns("processing_jobs")}
+    assert {
+        "id", "episode_id", "job_type", "status",
+        "retry_count", "error", "started_at", "finished_at",
+    } <= cols
