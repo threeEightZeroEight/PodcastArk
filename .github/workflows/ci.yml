@@ -1,0 +1,29 @@
+name: CI
+
+# OP-017：离线测试门禁。默认测试不联网、不下载模型、不连接 MySQL/Kafka。
+"on":
+  push: {}
+  pull_request: {}
+
+jobs:
+  offline-tests:
+    name: Offline tests (Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup uv (Python 3.12)
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install locked dependencies
+        run: uv sync --frozen
+
+      - name: Offline regression tests
+        run: uv run pytest services/worker/tests services/api/tests services/collector/tests -q
+
+      - name: Alembic migration DDL (offline, no DB connection)
+        working-directory: services/api
+        run: uv run alembic upgrade head --sql > /dev/null
