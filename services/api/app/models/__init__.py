@@ -7,6 +7,14 @@ from services.api.app.models.processing_job import JobStatus, JobType, Processin
 from services.api.app.models.segment import Segment
 from services.api.app.models.segment_topic import SegmentTopic
 from services.api.app.models.topic import Topic
+from services.api.app.models.topic_release import (
+    ACTIVE_RELEASE_ROW_ID,
+    LEGACY_RELEASE_ID,
+    TopicActiveRelease,
+    TopicIndexStatus,
+    TopicRelease,
+    TopicReleaseStatus,
+)
 
 __all__ = [
     "Podcast",
@@ -22,4 +30,10 @@ __all__ = [
     "Stance",
     "VectorEmbedding",
     "EmbeddingKind",
+    "TopicRelease",
+    "TopicReleaseStatus",
+    "TopicIndexStatus",
+    "TopicActiveRelease",
+    "ACTIVE_RELEASE_ROW_ID",
+    "LEGACY_RELEASE_ID",
 ]

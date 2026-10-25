@@ -25,4 +25,5 @@ class Topic(Base):
     slug: Mapped[str | None] = mapped_column(String(128), unique=True)
     parent_id: Mapped[str | None] = mapped_column(String(64))
     embedding_id: Mapped[str | None] = mapped_column(String(128))
+    release_id: Mapped[str | None] = mapped_column(String(64), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

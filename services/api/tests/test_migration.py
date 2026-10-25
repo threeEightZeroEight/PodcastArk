@@ -3,7 +3,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ALEMBIC_DIR = REPO_ROOT / "services" / "api" / "alembic"
@@ -91,3 +91,73 @@ def test_migration_job_event_metadata_downgrade(tmp_path):
     insp = inspect(create_engine(url))
     cols = {c["name"] for c in insp.get_columns("processing_jobs")}
     assert "event_type" not in cols and "event_ref" not in cols
+
+def test_migration_creates_topic_releases(tmp_path):
+    url = f"sqlite:///{tmp_path / 'rel.db'}"
+    _upgrade(url)
+    insp = inspect(create_engine(url))
+    tables = set(insp.get_table_names())
+    assert {"topic_releases", "topic_active_release"} <= tables
+
+    rel_cols = {c["name"] for c in insp.get_columns("topic_releases")}
+    assert {
+        "release_id", "run_id", "status", "index_status", "index_error",
+        "created_at", "published_at",
+    } <= rel_cols
+
+    assert "release_id" in {c["name"] for c in insp.get_columns("topics")}
+    assert "release_id" in {c["name"] for c in insp.get_columns("segment_topics")}
+    # 复合主键保留（未被改为代理键）
+    pk = insp.get_pk_constraint("segment_topics")["constrained_columns"]
+    assert set(pk) == {"segment_id", "topic_id"}
+
+
+def test_migration_initializes_legacy_release_and_pointer(tmp_path):
+    url = f"sqlite:///{tmp_path / 'leg.db'}"
+    _upgrade(url)
+    engine = create_engine(url)
+    with engine.connect() as conn:
+        rel = conn.execute(
+            text("SELECT status, index_status FROM topic_releases WHERE release_id = 'legacy'")
+        ).fetchone()
+        assert rel is not None and rel[0] == "PUBLISHED" and rel[1] == "READY"
+        pointer = conn.execute(
+            text("SELECT release_id FROM topic_active_release WHERE id = 'current'")
+        ).fetchone()
+        assert pointer is not None and pointer[0] == "legacy"
+
+
+def test_migration_backfills_existing_rows_to_legacy(tmp_path):
+    url = f"sqlite:///{tmp_path / 'backfill.db'}"
+    cfg = Config()
+    cfg.set_main_option("script_location", str(ALEMBIC_DIR))
+    cfg.set_main_option("sqlalchemy.url", url)
+    command.upgrade(cfg, "0005_analyzer_tables")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO topics (id, name) VALUES ('t1', 'T')"))
+        conn.execute(
+            text("INSERT INTO segment_topics (segment_id, topic_id, score) VALUES ('s1', 't1', 1.0)")
+        )
+    command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        assert conn.execute(
+            text("SELECT release_id FROM topics WHERE id = 't1'")
+        ).scalar() == "legacy"
+        assert conn.execute(
+            text("SELECT release_id FROM segment_topics WHERE segment_id = 's1'")
+        ).scalar() == "legacy"
+
+
+def test_migration_topic_releases_downgrade(tmp_path):
+    url = f"sqlite:///{tmp_path / 'rel2.db'}"
+    cfg = Config()
+    cfg.set_main_option("script_location", str(ALEMBIC_DIR))
+    cfg.set_main_option("sqlalchemy.url", url)
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "0005_analyzer_tables")
+    insp = inspect(create_engine(url))
+    tables = set(insp.get_table_names())
+    assert "topic_releases" not in tables and "topic_active_release" not in tables
+    assert "release_id" not in {c["name"] for c in insp.get_columns("topics")}
+    assert "release_id" not in {c["name"] for c in insp.get_columns("segment_topics")}
