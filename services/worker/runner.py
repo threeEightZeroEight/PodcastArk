@@ -1,0 +1,213 @@
+"""通用 Worker 执行骨架（Runner）。
+
+职责：从 DB 领取可执行任务 → 按 `job_type` 分派已注册 Processor → 执行 →
+由 Runner 统一完成 Job / Episode 状态收尾。
+
+事务模型（明确边界）：
+- **phase 1（事务）**：`claim_next_job` → `RUNNING`，**提交**（落库 RUNNING，支持中断回收）。
+- **phase 2（无事务）**：执行 Processor（可能耗时/外部 I/O），执行期**不持有数据库事务**。
+- **phase 3（事务）**：成功 → `transition_episode` + `complete_job`，**提交**；
+                        失败 → **独立事务** `fail_job`（重试/耗尽），**提交**。
+
+关键语义：
+- 处理器**成功但最终提交失败** → 承认存在**重复执行**可能，交由僵尸回收重试；真实 Processor 必须**幂等**。
+- 失败**不在**执行阶段的事务里持久化，而是通过可独立提交的事务写入，避免 Job 永久停留在 `RUNNING`。
+- 本骨架为 **at-least-once**：claim 后崩溃的 Job 停在 `RUNNING`，由 `requeue_stale_jobs` 回收重试。
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Callable, Iterable, Optional
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from services.api.app.db import jobs
+from services.api.app.db.state_machine import transition_episode
+from services.api.app.models.episode import Episode
+from services.api.app.models.processing_job import JobStatus, JobType, ProcessingJob
+from services.worker.processors import (
+    EpisodeSnapshot,
+    ProcessorContext,
+    ProcessorResult,
+    ProcessorRegistry,
+)
+
+SessionFactory = Callable[[], Session]
+
+# 僵尸回收标记（用于 error 字段，不新增数据库字段）。
+_STALE_ERROR = "stale_running_job_requeued"
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+@dataclass(frozen=True, slots=True)
+class RunOutcome:
+    status: str  # no_task | succeeded | failed | error
+    job_id: Optional[str] = None
+    error: Optional[str] = None
+
+
+class WorkerRunner:
+    """通用执行骨架：一次 `run_once` 处理至多一个任务。"""
+
+    def __init__(
+        self, registry: ProcessorRegistry, *, max_retries: int = jobs.MAX_RETRIES
+    ) -> None:
+        self.registry = registry
+        self.max_retries = max_retries
+
+    def run_once(
+        self,
+        session_factory: SessionFactory,
+        *,
+        job_types: Optional[Iterable[JobType]] = None,
+    ) -> RunOutcome:
+        # 仅领取“已注册处理器”的任务类型；未注册类型不被领取（其任务保持 PENDING）。
+        candidate_types = [
+            t
+            for t in (
+                list(job_types)
+                if job_types is not None
+                else self.registry.registered_types()
+            )
+            if self.registry.get(t) is not None
+        ]
+        if not candidate_types:
+            return RunOutcome(status="no_task")
+
+        # phase 1：领取并提交（RUNNING 落库）
+        with session_factory() as session:
+            claimed: Optional[ProcessingJob] = None
+            for job_type in candidate_types:
+                claimed = jobs.claim_next_job(session, job_type=job_type)
+                if claimed is not None:
+                    break
+            if claimed is None:
+                return RunOutcome(status="no_task")
+            job_id = claimed.id
+            claimed_type = claimed.job_type
+            episode_id = claimed.episode_id
+            session.commit()
+
+        # 读取执行上下文（只读快照），随后关闭会话 —— 执行阶段不持有事务
+        context = ProcessorContext(
+            job_id=job_id,
+            job_type=claimed_type,
+            episode=self._load_episode_snapshot(session_factory, episode_id),
+        )
+        processor = self.registry.get(claimed_type)
+
+        # phase 2：执行（无数据库事务）
+        try:
+            result: ProcessorResult = processor.run(context)  # type: ignore[union-attr]
+        except Exception as exc:  # noqa: BLE001 - 统一转为失败处理
+            self._persist_failure(session_factory, job_id, f"{type(exc).__name__}: {exc}")
+            return RunOutcome(status="failed", job_id=job_id, error=str(exc))
+
+        # phase 3：成功收尾（独立事务）
+        try:
+            with session_factory() as session:
+                job = session.get(ProcessingJob, job_id)
+                if job is None:
+                    return RunOutcome(status="error", job_id=job_id, error="job 不存在")
+                if result.next_episode_status is not None and job.episode_id:
+                    episode = session.get(Episode, job.episode_id)
+                    if episode is not None:
+                        transition_episode(session, episode, result.next_episode_status)
+                jobs.complete_job(session, job)
+                session.commit()
+        except Exception as exc:  # noqa: BLE001
+            # 处理器已成功但最终提交失败：承认可能重复执行，交由僵尸回收重试（Processor 必须幂等）
+            return RunOutcome(
+                status="error", job_id=job_id, error=f"finalize_failed: {exc}"
+            )
+        return RunOutcome(status="succeeded", job_id=job_id)
+
+    @staticmethod
+    def _load_episode_snapshot(
+        session_factory: SessionFactory, episode_id: Optional[str]
+    ) -> Optional[EpisodeSnapshot]:
+        if not episode_id:
+            return None
+        with session_factory() as session:
+            episode = session.get(Episode, episode_id)
+            if episode is None:
+                return None
+            return EpisodeSnapshot(
+                id=episode.id,
+                podcast_id=episode.podcast_id,
+                guid=episode.guid,
+                audio_url=episode.audio_url,
+                status=episode.status,
+                title=episode.title,
+            )
+
+    def _persist_failure(
+        self, session_factory: SessionFactory, job_id: str, error: str
+    ) -> None:
+        """在**独立事务**中持久化失败/重试状态（与执行阶段分离）。"""
+        with session_factory() as session:
+            job = session.get(ProcessingJob, job_id)
+            if job is None:
+                return
+            try:
+                jobs.fail_job(session, job, error=error, max_retries=self.max_retries)
+            except Exception:  # noqa: BLE001 - 失败记录写入失败则回滚，不误报完成
+                session.rollback()
+                return
+            session.commit()
+
+
+@dataclass(frozen=True, slots=True)
+class RequeueResult:
+    reclaimed: int
+
+
+def requeue_stale_jobs(
+    session_factory: SessionFactory,
+    *,
+    older_than_seconds: float,
+    now: Optional[datetime] = None,
+    max_retries: int = jobs.MAX_RETRIES,
+) -> RequeueResult:
+    """回收“僵尸”任务：仅当 `RUNNING` 且 `started_at < now - older_than_seconds`。
+
+    - 仅超过明确超时阈值的 `RUNNING` 才会被回收；普通长任务不受影响。
+    - 并发安全：条件更新 `WHERE status=RUNNING AND started_at<cutoff`，仅当更新到 1 行才接管，
+      避免同一任务被重复回收或覆盖新状态。
+    - 回收按一次失败计数（复用 `fail_job` 语义）：未耗尽 → `RETRYING`；耗尽 → Job/Episode `FAILED`。
+    - 属 at-least-once：回收后任务会被再次执行，真实 Processor 必须**幂等**。
+    """
+    moment = now or _now()
+    cutoff = moment - timedelta(seconds=older_than_seconds)
+    reclaimed = 0
+    with session_factory() as session:
+        stale_ids = list(
+            session.execute(
+                select(ProcessingJob.id).where(
+                    ProcessingJob.status == JobStatus.RUNNING,
+                    ProcessingJob.started_at < cutoff,
+                )
+            ).scalars().all()
+        )
+        for job_id in stale_ids:
+            result = session.execute(
+                update(ProcessingJob)
+                .where(
+                    ProcessingJob.id == job_id,
+                    ProcessingJob.status == JobStatus.RUNNING,
+                    ProcessingJob.started_at < cutoff,
+                )
+                .values(status=JobStatus.RETRYING, error=_STALE_ERROR)
+            )
+            if result.rowcount != 1:
+                continue  # 已被其他回收者接管或状态已变化
+            job = session.get(ProcessingJob, job_id)
+            jobs.fail_job(session, job, error=_STALE_ERROR, max_retries=max_retries)
+            reclaimed += 1
+        session.commit()
+    return RequeueResult(reclaimed=reclaimed)

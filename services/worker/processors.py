@@ -1,0 +1,85 @@
+"""Worker 处理器协议、注册表与占位处理器。
+
+Processor 契约（OP-008）：
+- 只负责“执行”并返回 `ProcessorResult`；
+- **不得**自行推进 Episode 状态、**不得** commit 或管理事务（事务由 Runner 控制）；
+- 执行过程中不持有数据库事务（Runner 传入只读快照 `ProcessorContext`）。
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Protocol, runtime_checkable
+
+from services.api.app.models.episode import EpisodeStatus
+from services.api.app.models.processing_job import JobType
+
+
+@dataclass(frozen=True, slots=True)
+class EpisodeSnapshot:
+    """执行阶段的**只读** Episode 快照（脱离 ORM 会话，避免执行期持有事务）。"""
+
+    id: str
+    podcast_id: str
+    guid: str
+    audio_url: Optional[str]
+    status: EpisodeStatus
+    title: Optional[str]
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessorContext:
+    job_id: str
+    job_type: JobType
+    episode: Optional[EpisodeSnapshot]
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessorResult:
+    """处理器执行结果。
+
+    `next_episode_status`：成功后希望 Episode 进入的目标状态，由 **Runner 统一应用**
+    （经 Episode 状态机校验），处理器自身不推进状态。
+    """
+
+    next_episode_status: Optional[EpisodeStatus] = None
+
+
+@runtime_checkable
+class Processor(Protocol):
+    job_type: JobType
+
+    def run(self, context: ProcessorContext) -> ProcessorResult:
+        ...
+
+
+class ProcessorRegistry:
+    """按 `job_type` 注册处理器；Runner 仅领取已注册类型的任务。"""
+
+    def __init__(self) -> None:
+        self._processors: Dict[JobType, Processor] = {}
+
+    def register(self, processor: Processor) -> Processor:
+        job_type = getattr(processor, "job_type", None)
+        if not isinstance(job_type, JobType):
+            raise ValueError("processor 必须提供合法的 job_type")
+        self._processors[job_type] = processor
+        return processor
+
+    def get(self, job_type: JobType) -> Optional[Processor]:
+        return self._processors.get(job_type)
+
+    def registered_types(self) -> List[JobType]:
+        return list(self._processors.keys())
+
+
+class PlaceholderDownloadProcessor:
+    """DOWNLOAD **占位**处理器。
+
+    **不执行真实下载**；仅用于演示成功路径 `QUEUED → DOWNLOADING` 与执行闭环。
+    真实下载（含授权二次校验、音频落盘）留待后续独立模块实现。
+    """
+
+    job_type = JobType.DOWNLOAD
+
+    def run(self, context: ProcessorContext) -> ProcessorResult:
+        return ProcessorResult(next_episode_status=EpisodeStatus.DOWNLOADING)
