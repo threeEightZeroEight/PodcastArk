@@ -13,11 +13,13 @@ from __future__ import annotations
 from services.api.app.models.processing_job import JobType
 from services.worker.events import (
     EVENT_EPISODE_DISCOVERED,
+    EVENT_INDEX_UPDATED,
     EVENT_JOB_FAILED,
     EVENT_SEGMENT_ANALYZED,
     EventPublisher,
     EventRebuildError,
     build_episode_discovered,
+    build_index_updated,
     build_job_failed,
     build_segment_analyzed,
 )
@@ -51,6 +53,16 @@ class PublishEventProcessor:
                 topic_ids=snapshot.topic_ids,
                 summary_ref=snapshot.summary_ref,
                 chapters=[],
+            )
+        elif event_type == EVENT_INDEX_UPDATED:
+            snapshot = context.index_updated_snapshot
+            if snapshot is None:
+                raise NonRetryableError("IndexUpdated 缺少组装快照")
+            event = build_index_updated(
+                snapshot.episode_id,
+                indexed_segments=snapshot.indexed_segments,
+                index_name=snapshot.index_name,
+                took_ms=snapshot.took_ms,
             )
         else:
             raise NonRetryableError(f"未知或缺失 event_type：{event_type!r}")

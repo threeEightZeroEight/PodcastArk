@@ -22,29 +22,43 @@ at-least-once：claim 后崩溃的 Job 停在 `RUNNING`，由 `requeue_stale_job
 """
 from __future__ import annotations
 
+import struct
 from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterable, List, Optional
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from services.api.app.db import jobs
 from services.api.app.db.analysis import persist_analysis
+from services.api.app.db.indexing import mark_episode_indexed
 from services.api.app.db.segments import replace_episode_segments
 from services.api.app.db.state_machine import (
     EPISODE_TRANSITIONS,
     InvalidTransitionError,
     transition_episode,
 )
+from services.api.app.models.embedding import EmbeddingKind, VectorEmbedding
 from services.api.app.models.episode import Episode, EpisodeStatus
 from services.api.app.models.podcast import LICENSE_STATUS_UNKNOWN, Podcast
 from services.api.app.models.processing_job import JobStatus, JobType, ProcessingJob
 from services.api.app.models.segment import Segment
 from services.api.app.models.segment_topic import SegmentTopic
+from services.api.app.models.topic import Topic
 from services.worker.analysis_types import SegmentAnalyzedSnapshot, SegmentSnapshot
-from services.worker.events import EVENT_JOB_FAILED, EVENT_SEGMENT_ANALYZED
+from services.worker.events import (
+    EVENT_INDEX_UPDATED,
+    EVENT_JOB_FAILED,
+    EVENT_SEGMENT_ANALYZED,
+)
+from services.worker.index_types import (
+    IndexEpisodeMeta,
+    IndexSegment,
+    IndexSnapshot,
+    IndexUpdatedSnapshot,
+)
 from services.worker.processors import (
     EpisodeSnapshot,
     JobSnapshot,
@@ -53,6 +67,7 @@ from services.worker.processors import (
     ProcessorResult,
     ProcessorRegistry,
 )
+from services.worker.search_index import SEGMENT_INDEX_ALIAS
 
 SessionFactory = Callable[[], Session]
 
@@ -62,6 +77,13 @@ _STALE_ERROR = "stale_running_job_requeued"
 
 def _now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _unpack_vector(blob, dim: int) -> List[float]:
+    """float32 小端 BLOB → float 列表（与持久化层的 struct.pack 对应）。"""
+    if blob is None or not dim:
+        return []
+    return list(struct.unpack(f"<{dim}f", blob))
 
 
 def transition_path(src: EpisodeStatus, dst: EpisodeStatus) -> Optional[List[EpisodeStatus]]:
@@ -148,6 +170,16 @@ class WorkerRunner:
             if event_type == EVENT_SEGMENT_ANALYZED
             else None
         )
+        index_snapshot = (
+            self._load_index_snapshot(session_factory, episode_id)
+            if claimed_type == JobType.INDEX
+            else None
+        )
+        index_updated_snapshot = (
+            self._load_index_updated_snapshot(session_factory, episode_id)
+            if event_type == EVENT_INDEX_UPDATED
+            else None
+        )
         context = ProcessorContext(
             job_id=job_id,
             job_type=claimed_type,
@@ -157,6 +189,8 @@ class WorkerRunner:
             source_job=source_job,
             segments=segments,
             analysis_snapshot=analysis_snapshot,
+            index_snapshot=index_snapshot,
+            index_updated_snapshot=index_updated_snapshot,
         )
         processor = self.registry.get(claimed_type)
 
@@ -188,6 +222,14 @@ class WorkerRunner:
                 if result.analysis is not None and job.episode_id:
                     persist_analysis(
                         session, episode_id=job.episode_id, analysis=result.analysis
+                    )
+                # 1c) 落索引时间戳（阶段①元数据 / 阶段②全文，与后续步骤同一事务）
+                if result.index_result is not None and job.episode_id:
+                    mark_episode_indexed(
+                        session,
+                        episode_id=job.episode_id,
+                        metadata_indexed=result.index_result.metadata_indexed,
+                        full_indexed=result.index_result.full_indexed,
                     )
                 # 2) Episode 合法状态推进
                 if result.next_episode_status is not None and job.episode_id:
@@ -332,6 +374,92 @@ class WorkerRunner:
                 analyzed_segment_ids=segment_ids,
                 topic_ids=topic_ids,
                 summary_ref=summary_ref,
+            )
+
+    @staticmethod
+    def _load_index_snapshot(
+        session_factory: SessionFactory, episode_id: Optional[str]
+    ) -> Optional[IndexSnapshot]:
+        """组装某 Episode 的只读索引快照（元数据 + 片段 + 向量 + 主题）。"""
+        if not episode_id:
+            return None
+        with session_factory() as session:
+            episode = session.get(Episode, episode_id)
+            if episode is None:
+                return None
+            podcast = (
+                session.get(Podcast, episode.podcast_id) if episode.podcast_id else None
+            )
+            meta = IndexEpisodeMeta(
+                episode_id=episode.id,
+                podcast_id=episode.podcast_id,
+                title=episode.title,
+                description=episode.description,
+                author=podcast.author if podcast else None,
+                category=podcast.category if podcast else None,
+                podcast_title=podcast.title if podcast else None,
+                published_at=episode.published_at,
+                duration_sec=episode.duration_sec,
+                audio_url=episode.audio_url,
+            )
+            rows = session.execute(
+                select(Segment).where(Segment.episode_id == episode_id).order_by(Segment.id)
+            ).scalars().all()
+            segment_ids = [row.id for row in rows]
+            vectors: dict = {}
+            assignments: dict = {}
+            topic_names: dict = {}
+            if segment_ids:
+                for embedding in session.execute(
+                    select(VectorEmbedding).where(
+                        VectorEmbedding.kind == EmbeddingKind.SEGMENT,
+                        VectorEmbedding.ref_id.in_(segment_ids),
+                    )
+                ).scalars().all():
+                    vectors[embedding.ref_id] = _unpack_vector(embedding.embedding, embedding.dim)
+                for assignment in session.execute(
+                    select(SegmentTopic).where(SegmentTopic.segment_id.in_(segment_ids))
+                ).scalars().all():
+                    assignments.setdefault(assignment.segment_id, []).append(assignment.topic_id)
+                for topic in session.execute(select(Topic)).scalars().all():
+                    topic_names[topic.id] = topic.name
+
+            segments: List[IndexSegment] = []
+            all_topic_ids: List[str] = []
+            for row in rows:
+                row_topic_ids = assignments.get(row.id, [])
+                segments.append(
+                    IndexSegment(
+                        segment_id=row.id,
+                        start_ms=row.start_ms,
+                        end_ms=row.end_ms,
+                        text=row.text,
+                        vector=vectors.get(row.id, []),
+                        topic_ids=list(row_topic_ids),
+                        topic_names=[topic_names[t] for t in row_topic_ids if t in topic_names],
+                    )
+                )
+                for topic_id in row_topic_ids:
+                    if topic_id not in all_topic_ids:
+                        all_topic_ids.append(topic_id)
+            return IndexSnapshot(episode=meta, segments=segments, topic_ids=all_topic_ids)
+
+    @staticmethod
+    def _load_index_updated_snapshot(
+        session_factory: SessionFactory, episode_id: Optional[str]
+    ) -> Optional[IndexUpdatedSnapshot]:
+        """组装 `IndexUpdated` 发布快照；`took_ms` 不可从 MySQL 重建，取 0。"""
+        if not episode_id:
+            return None
+        with session_factory() as session:
+            count = session.scalar(
+                select(func.count()).select_from(Segment).where(Segment.episode_id == episode_id)
+            )
+            return IndexUpdatedSnapshot(
+                episode_id=episode_id,
+                indexed_segments=int(count or 0),
+                index_name=SEGMENT_INDEX_ALIAS,
+                took_ms=0,
             )
 
     @staticmethod

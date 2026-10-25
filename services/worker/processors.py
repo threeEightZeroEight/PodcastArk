@@ -19,6 +19,11 @@ from services.worker.analysis_types import (
     SegmentSnapshot,
 )
 from services.worker.events import EventIntent
+from services.worker.index_types import (
+    IndexResult,
+    IndexSnapshot,
+    IndexUpdatedSnapshot,
+)
 from services.worker.transcriber import TranscriptResult
 
 
@@ -67,6 +72,8 @@ class ProcessorContext:
     source_job: Optional[JobSnapshot] = None
     segments: Optional[List[SegmentSnapshot]] = None
     analysis_snapshot: Optional[SegmentAnalyzedSnapshot] = None
+    index_snapshot: Optional[IndexSnapshot] = None
+    index_updated_snapshot: Optional[IndexUpdatedSnapshot] = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +89,7 @@ class ProcessorResult:
     transcript: Optional[TranscriptResult] = None
     events: List[EventIntent] = field(default_factory=list)
     analysis: Optional[AnalysisResult] = None
+    index_result: Optional[IndexResult] = None
 
 
 @runtime_checkable

@@ -131,13 +131,36 @@ def _build_analyzer(env: Optional[Dict[str, str]] = None):
     )
 
 
+def _build_indexer(env: Optional[Dict[str, str]] = None):
+    """按 `INDEX_ENABLED` 决定是否注册 Indexer Processor。默认关闭。
+
+    - 未启用 → 返回 `None`（不注册 INDEX）。
+    - 启用 → **fail-fast**：真实 Elasticsearch 客户端尚未接入（`search_index` 仅提供协议与离线 Fake），
+      **不以 Fake 冒充生产**；生产接线需另行批准新增 ES 客户端依赖，并通过参数注入真实客户端。
+    """
+    source = env if env is not None else os.environ
+    if not _env_flag(source, "INDEX_ENABLED", False):
+        logger.info("INDEX_ENABLED 未开启：不注册 INDEX")
+        return None
+    raise RuntimeError(
+        "INDEX_ENABLED 已开启，但真实 Elasticsearch 客户端尚未接入"
+        "（请通过参数注入真实 SearchIndexClient；尚不支持以 Fake 用于生产）。"
+    )
+
+
 def build_default_registry(
-    *, store: LocalFilesystemAudioStore, publisher: EventPublisher, transcriber=None, analyzer=None
+    *,
+    store: LocalFilesystemAudioStore,
+    publisher: EventPublisher,
+    transcriber=None,
+    analyzer=None,
+    indexer=None,
 ) -> ProcessorRegistry:
     """生产默认注册集：**`DOWNLOAD` + `PUBLISH_EVENT`**。
 
     `TRANSCRIBE` 仅在显式传入真实 `transcriber` 时注册（默认不注册）。
     `ANALYZE` 仅在显式传入 `analyzer` 时注册（默认不注册，需 `ANALYZE_ENABLED`）。
+    `INDEX` 仅在显式传入 `indexer` 时注册（默认不注册，需 `INDEX_ENABLED`）。
     """
     registry = ProcessorRegistry()
     registry.register(DownloadProcessor(store))
@@ -148,6 +171,8 @@ def build_default_registry(
         registry.register(TranscribeProcessor(store, transcriber))
     if analyzer is not None:
         registry.register(analyzer)
+    if indexer is not None:
+        registry.register(indexer)
     return registry
 
 
@@ -196,7 +221,7 @@ class WorkerComponents:
 
 
 def build_components(
-    env: Optional[Dict[str, str]] = None, *, transcriber=None, analyzer=None
+    env: Optional[Dict[str, str]] = None, *, transcriber=None, analyzer=None, indexer=None
 ) -> WorkerComponents:
     """构建全部资源；**中途失败自动释放已创建资源**（engine / publisher）。"""
     session_factory, engine = session_factory_from_env(env)  # 缺 DATABASE_URL → 此步抛出、无资源泄漏
@@ -206,11 +231,13 @@ def build_components(
         store = LocalFilesystemAudioStore(resolve_storage_root(env))
         effective_transcriber = transcriber if transcriber is not None else _build_transcriber(env)
         effective_analyzer = analyzer if analyzer is not None else _build_analyzer(env)
+        effective_indexer = indexer if indexer is not None else _build_indexer(env)
         registry = build_default_registry(
             store=store,
             publisher=publisher,
             transcriber=effective_transcriber,
             analyzer=effective_analyzer,
+            indexer=effective_indexer,
         )
         runner = WorkerRunner(registry)
         config = RuntimeConfig.from_env(env)
