@@ -1,12 +1,22 @@
-"""Alembic 环境配置：从 DATABASE_URL 读取连接，target_metadata 指向 ORM Base。"""
+"""Alembic 环境配置：从 DATABASE_URL 读取连接，target_metadata 指向 ORM Base。
+
+统一 import 根为**仓库根**（`services.api.app...`），与测试一致；
+显式将仓库根加入 sys.path，使 alembic 无论从何处调用都能导入 ORM 模型。
+"""
 from logging.config import fileConfig
 import os
+import sys
 
 from sqlalchemy import engine_from_config, pool
 
 from alembic import context
 
-from app.db.base import Base
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from services.api.app.db.base import Base
+from services.api.app import models  # noqa: F401  注册 ORM 表到 Base.metadata
 
 config = context.config
 
@@ -17,6 +27,10 @@ target_metadata = Base.metadata
 
 
 def _database_url() -> str:
+    # 优先使用调用方注入的 url（如测试）；否则读环境变量；否则默认 MySQL。
+    configured = config.get_main_option("sqlalchemy.url")
+    if configured:
+        return configured
     url = os.getenv("DATABASE_URL")
     if url:
         return url
