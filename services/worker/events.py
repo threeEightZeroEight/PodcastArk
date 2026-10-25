@@ -22,11 +22,13 @@ from typing import Any, Dict, Optional, Protocol, runtime_checkable
 # 事件类型（对齐契约事件名；`EpisodeDiscovered`/`JobFailed` 为本轮范围）
 EVENT_EPISODE_DISCOVERED = "EpisodeDiscovered"
 EVENT_JOB_FAILED = "JobFailed"
+EVENT_SEGMENT_ANALYZED = "SegmentAnalyzed"
 
 # Kafka topic（对齐实现文档 §4.4）
 TOPIC_BY_EVENT_TYPE: Dict[str, str] = {
     EVENT_EPISODE_DISCOVERED: "podcast.episode.discovered",
     EVENT_JOB_FAILED: "podcast.job.failed",
+    EVENT_SEGMENT_ANALYZED: "podcast.segment.analyzed",
 }
 
 # 固定命名空间（UUIDv5 确定性派生 event_id）
@@ -150,6 +152,46 @@ def build_job_failed(job: Any) -> Event:
         "stack_trace": None,  # 无数据源：契约可空，不填造
     }
     return build_event(EVENT_JOB_FAILED, required["job_id"], payload)
+
+
+def _chapter_to_dict(chapter: Any) -> Dict[str, Any]:
+    """把章节对象（或映射）规范为契约字段 `{title, start_ms, end_ms}`。"""
+    if hasattr(chapter, "title"):
+        return {
+            "title": chapter.title,
+            "start_ms": chapter.start_ms,
+            "end_ms": chapter.end_ms,
+        }
+    return {
+        "title": chapter["title"],
+        "start_ms": chapter["start_ms"],
+        "end_ms": chapter["end_ms"],
+    }
+
+
+def build_segment_analyzed(
+    episode_id: str,
+    *,
+    analyzed_segment_ids: Any,
+    topic_ids: Any,
+    summary_ref: Optional[str] = None,
+    chapters: Any = None,
+    occurred_at: Optional[str] = None,
+) -> Event:
+    """构造 `SegmentAnalyzed` 事件（对齐契约 `segment_analyzed.json`）。
+
+    必需字段：`episode_id / analyzed_segment_ids / topic_ids / chapters`；
+    `summary_ref` 可空。**向量与 claims 不入事件**（只发引用），见实现文档 §3.2。
+    `chapters` 接受具 `title/start_ms/end_ms` 的对象或映射。
+    """
+    payload = {
+        "episode_id": episode_id,
+        "analyzed_segment_ids": list(analyzed_segment_ids),
+        "topic_ids": list(topic_ids),
+        "summary_ref": summary_ref,
+        "chapters": [_chapter_to_dict(c) for c in (chapters or [])],
+    }
+    return build_event(EVENT_SEGMENT_ANALYZED, episode_id, payload, occurred_at=occurred_at)
 
 
 class EventPublishError(RuntimeError):

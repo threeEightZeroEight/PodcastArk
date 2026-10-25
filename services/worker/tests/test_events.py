@@ -2,6 +2,7 @@
 import json
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import confluent_kafka
 import pytest
@@ -11,6 +12,7 @@ from services.api.app.models.processing_job import JobType
 from services.worker.events import (
     EVENT_EPISODE_DISCOVERED,
     EVENT_JOB_FAILED,
+    EVENT_SEGMENT_ANALYZED,
     TOPIC_BY_EVENT_TYPE,
     Event,
     EventPublishError,
@@ -19,6 +21,7 @@ from services.worker.events import (
     NoOpEventPublisher,
     build_episode_discovered,
     build_job_failed,
+    build_segment_analyzed,
     deterministic_event_id,
     publisher_from_env,
 )
@@ -68,6 +71,32 @@ def test_job_failed_matches_contract():
     assert event.event_id == deterministic_event_id(EVENT_JOB_FAILED, "j1")
 
 
+def test_segment_analyzed_matches_contract():
+    event = build_segment_analyzed(
+        "ep1",
+        analyzed_segment_ids=["ep1_seg0", "ep1_seg1"],
+        topic_ids=["t1", "t2"],
+        summary_ref="mysql://episodes/ep1#summary",
+        chapters=[SimpleNamespace(title="Intro", start_ms=0, end_ms=1000)],
+    )
+    schema = _schema("segment_analyzed.json")
+    assert event.event_type == EVENT_SEGMENT_ANALYZED
+    assert set(event.to_dict().keys()) == set(schema["properties"].keys())
+    assert set(event.payload.keys()) == set(schema["properties"]["payload"]["properties"].keys())
+    assert set(event.payload.keys()) >= set(schema["properties"]["payload"]["required"])
+    assert event.payload["analyzed_segment_ids"] == ["ep1_seg0", "ep1_seg1"]
+    assert event.payload["chapters"] == [{"title": "Intro", "start_ms": 0, "end_ms": 1000}]
+    assert event.event_id == deterministic_event_id(EVENT_SEGMENT_ANALYZED, "ep1")
+
+
+def test_segment_analyzed_optional_summary_and_empty_chapters():
+    event = build_segment_analyzed(
+        "ep1", analyzed_segment_ids=[], topic_ids=[], summary_ref=None, chapters=None
+    )
+    assert event.payload["summary_ref"] is None
+    assert event.payload["chapters"] == []
+
+
 def test_event_id_stable_distinct_and_retry_consistent():
     a = deterministic_event_id(EVENT_EPISODE_DISCOVERED, "ep1")
     assert a == deterministic_event_id(EVENT_EPISODE_DISCOVERED, "ep1")  # 重试稳定
@@ -109,6 +138,7 @@ def test_publisher_fails_fast_without_bootstrap():
 def test_topic_mapping():
     assert TOPIC_BY_EVENT_TYPE[EVENT_EPISODE_DISCOVERED] == "podcast.episode.discovered"
     assert TOPIC_BY_EVENT_TYPE[EVENT_JOB_FAILED] == "podcast.job.failed"
+    assert TOPIC_BY_EVENT_TYPE[EVENT_SEGMENT_ANALYZED] == "podcast.segment.analyzed"
 
 class _FakeProducer:
     """离线替代 confluent_kafka.Producer：可控 produce/flush/投递确认故障。"""
