@@ -161,6 +161,9 @@ class EventPublisher(Protocol):
     def publish(self, event: Event) -> None:
         ...
 
+    def close(self) -> None:
+        ...
+
 
 class NoOpEventPublisher:
     """**仅测试/显式注入**：不做任何真实投递。
@@ -173,6 +176,9 @@ class NoOpEventPublisher:
 
     def publish(self, event: Event) -> None:
         self.published.append(event)
+
+    def close(self) -> None:
+        """无资源需要释放（仅测试替身；**不代表真实送达**）。"""
 
 
 class KafkaEventPublisher:
@@ -228,6 +234,17 @@ class KafkaEventPublisher:
             raise EventPublishError(f"Kafka 投递失败：{delivery_error['err']}")
         if remaining and remaining > 0:
             raise EventPublishError(f"Kafka 发送超时：仍有 {remaining} 条未投递")
+
+    def close(self) -> None:
+        """优雅关闭：冲刷未完成消息并释放 Producer 引用；**不改变既有发布语义**。"""
+        producer = self._producer
+        if producer is None:
+            return
+        try:
+            producer.flush(self._timeout)
+        except Exception:  # noqa: BLE001 - 关闭阶段尽力而为，不抛出
+            pass
+        self._producer = None
 
 
 def publisher_from_env(env: Optional[Dict[str, str]] = None) -> EventPublisher:

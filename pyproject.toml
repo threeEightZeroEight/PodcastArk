@@ -9,6 +9,7 @@ dependencies = [
     "alembic>=1.13",
     "httpx>=0.27",
     "confluent-kafka>=2.3",
+    "pymysql>=1.1",
 ]
 
 [dependency-groups]
