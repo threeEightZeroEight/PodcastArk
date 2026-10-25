@@ -1,7 +1,7 @@
 """Worker 执行骨架测试（SQLite，离线；不访问外网/Kafka/ES）。"""
 from datetime import datetime
 
-from sqlalchemy import create_engine, select, update
+from sqlalchemy import create_engine, func, select, update
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -172,3 +172,152 @@ def test_requeue_stale_only_after_timeout():
     with sf() as s:
         job = s.get(ProcessingJob, job_id)
         assert job.status == JobStatus.RETRYING and job.retry_count == 1
+
+def _count_event_jobs(session, event_type: str) -> int:
+    return session.scalar(
+        select(func.count())
+        .select_from(ProcessingJob)
+        .where(ProcessingJob.event_type == event_type)
+    )
+
+
+def _claim_and_age(sf, job_type, *, retry_count=None):
+    """领取指定类型任务为 RUNNING，并把 started_at 置为很久以前（供 stale 回收）。"""
+    with sf() as s:
+        job = jobs.claim_next_job(s, job_type=job_type)
+        job_id = job.id
+        s.commit()
+    with sf() as s:
+        values = {"started_at": datetime(2000, 1, 1)}
+        if retry_count is not None:
+            values["retry_count"] = retry_count
+        s.execute(update(ProcessingJob).where(ProcessingJob.id == job_id).values(**values))
+        s.commit()
+    return job_id
+
+
+def test_requeue_stale_exhausts_to_terminal():
+    sf = _session_factory()
+    _seed_queued_episode(sf)
+    job_id = _claim_and_age(sf, JobType.DOWNLOAD, retry_count=2)
+
+    assert requeue_stale_jobs(sf, older_than_seconds=60).reclaimed == 1
+
+    with sf() as s:
+        job = s.get(ProcessingJob, job_id)
+        assert job.status == JobStatus.FAILED and job.retry_count == 3
+        assert s.get(Episode, "ep1").status == EpisodeStatus.FAILED
+        # 固化当前实现：stale 回收路径（不同于 _persist_failure）不创建 JobFailed 发布任务
+        assert _count_event_jobs(s, "JobFailed") == 0
+
+
+def test_requeue_stale_publish_event_keeps_episode_status():
+    sf = _session_factory()
+    _seed_queued_episode(sf)
+    job_id = _claim_and_age(sf, JobType.PUBLISH_EVENT, retry_count=2)
+
+    assert requeue_stale_jobs(sf, older_than_seconds=60).reclaimed == 1
+
+    with sf() as s:
+        job = s.get(ProcessingJob, job_id)
+        assert job.status == JobStatus.FAILED and job.retry_count == 3
+        # S2：PUBLISH_EVENT 耗尽不置 Episode FAILED
+        assert s.get(Episode, "ep1").status == EpisodeStatus.QUEUED
+        assert _count_event_jobs(s, "JobFailed") == 0
+
+
+def test_requeue_stale_ignores_non_running():
+    sf = _session_factory()
+    _seed_queued_episode(sf)
+
+    # RUNNING 但 started_at 很新 → 未超时，不回收
+    with sf() as s:
+        running = jobs.claim_next_job(s, job_type=JobType.DOWNLOAD)
+        running_id = running.id
+        s.commit()
+
+    # PENDING 且 started_at 很旧 → 非 RUNNING 不回收
+    with sf() as s:
+        s.execute(
+            update(ProcessingJob)
+            .where(ProcessingJob.job_type == JobType.PUBLISH_EVENT)
+            .values(started_at=datetime(2000, 1, 1))
+        )
+        s.commit()
+
+    assert requeue_stale_jobs(sf, older_than_seconds=60).reclaimed == 0
+
+    with sf() as s:
+        assert s.get(ProcessingJob, running_id).status == JobStatus.RUNNING
+        publish = s.execute(
+            select(ProcessingJob).where(ProcessingJob.job_type == JobType.PUBLISH_EVENT)
+        ).scalars().one()
+        assert publish.status == JobStatus.PENDING
+
+
+def test_requeue_stale_never_touches_success():
+    sf = _session_factory()
+    _seed_queued_episode(sf)
+    with sf() as s:
+        job = jobs.claim_next_job(s, job_type=JobType.DOWNLOAD)
+        jobs.complete_job(s, job)
+        job_id = job.id
+        s.commit()
+    with sf() as s:
+        s.execute(
+            update(ProcessingJob)
+            .where(ProcessingJob.id == job_id)
+            .values(started_at=datetime(2000, 1, 1))
+        )
+        s.commit()
+
+    assert requeue_stale_jobs(sf, older_than_seconds=60).reclaimed == 0
+    with sf() as s:
+        assert s.get(ProcessingJob, job_id).status == JobStatus.SUCCESS
+
+
+def test_requeue_stale_then_reclaim_and_succeed():
+    sf = _session_factory()
+    _seed_queued_episode(sf)
+    with sf() as s:
+        job = jobs.claim_next_job(s, job_type=JobType.DOWNLOAD)
+        job_id = job.id
+        s.commit()
+    with sf() as s:
+        s.execute(
+            update(ProcessingJob)
+            .where(ProcessingJob.id == job_id)
+            .values(started_at=datetime(2000, 1, 1))
+        )
+        s.commit()
+
+    # 第一次回收：未耗尽 → RETRYING
+    assert requeue_stale_jobs(sf, older_than_seconds=60).reclaimed == 1
+    with sf() as s:
+        assert s.get(ProcessingJob, job_id).status == JobStatus.RETRYING
+
+    # 恢复闭环：回收后的 RETRYING 任务可被再次领取并成功
+    reg = ProcessorRegistry()
+    reg.register(PlaceholderDownloadProcessor())
+    outcome = WorkerRunner(reg).run_once(sf)
+    assert outcome.status == "succeeded"
+    with sf() as s:
+        assert s.get(ProcessingJob, job_id).status == JobStatus.SUCCESS
+        assert s.get(Episode, "ep1").status == EpisodeStatus.DOWNLOADING
+
+
+def test_failure_before_exhaustion_creates_no_job_failed_event():
+    sf = _session_factory()
+    _seed_queued_episode(sf)
+    reg = ProcessorRegistry()
+    reg.register(_FailingProcessor())
+    runner = WorkerRunner(reg)
+
+    runner.run_once(sf)  # 第 1 次失败，未耗尽
+    runner.run_once(sf)  # 第 2 次失败，未耗尽
+    with sf() as s:
+        assert _count_event_jobs(s, "JobFailed") == 0
+
+    runner.run_once(sf)  # 第 3 次失败 → 耗尽
+    with sf() as s:
+        assert _count_event_jobs(s, "JobFailed") == 1

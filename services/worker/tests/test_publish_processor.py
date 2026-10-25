@@ -19,7 +19,12 @@ from services.worker.events import (
     EventPublishError,
     NoOpEventPublisher,
 )
-from services.worker.processors import ProcessorRegistry, ProcessorResult
+from services.worker.processors import (
+    NonRetryableError,
+    ProcessorContext,
+    ProcessorRegistry,
+    ProcessorResult,
+)
 from services.worker.publish_processor import PublishEventProcessor
 from services.worker.runner import WorkerRunner
 
@@ -182,3 +187,41 @@ def test_finalize_failure_rolls_back_both_task_categories():
         assert len(all_jobs) == 1  # 未创建 INDEX 与 PUBLISH_EVENT
         assert all_jobs[0].status == JobStatus.RUNNING  # 收尾未提交（待回收）
         assert s.get(Episode, "ep1").status == EpisodeStatus.TRANSCRIBED
+
+def test_publish_unknown_event_type_is_non_retryable():
+    publisher = NoOpEventPublisher()
+    processor = PublishEventProcessor(publisher)
+    context = ProcessorContext(
+        job_id="j1",
+        job_type=JobType.PUBLISH_EVENT,
+        episode=None,
+        event_type="UnknownEvent",
+        event_ref="ref-1",
+    )
+    with pytest.raises(NonRetryableError):
+        processor.run(context)
+    assert publisher.published == []  # 未投递
+
+
+def test_finalize_dedupes_repeated_event_intents():
+    sf = _sf()
+    _seed_analyzing(sf)
+
+    class _DupAnalyzer:
+        job_type = JobType.ANALYZE
+
+        def run(self, context):
+            return ProcessorResult(
+                events=[
+                    EventIntent(EVENT_EPISODE_DISCOVERED, "ep1"),
+                    EventIntent(EVENT_EPISODE_DISCOVERED, "ep1"),
+                ]
+            )
+
+    registry = ProcessorRegistry()
+    registry.register(_DupAnalyzer())
+    outcome = WorkerRunner(registry).run_once(sf, job_types=[JobType.ANALYZE])
+    assert outcome.status == "succeeded"
+    with sf() as s:
+        # 相同 (event_type, event_ref) 的重复意图只落一行（uq_job_event 唯一约束下的幂等）
+        assert _count_event_jobs(s, EVENT_EPISODE_DISCOVERED) == 1

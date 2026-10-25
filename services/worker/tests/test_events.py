@@ -3,6 +3,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+import confluent_kafka
 import pytest
 
 from services.api.app.models.episode import EpisodeStatus
@@ -11,6 +12,8 @@ from services.worker.events import (
     EVENT_EPISODE_DISCOVERED,
     EVENT_JOB_FAILED,
     TOPIC_BY_EVENT_TYPE,
+    Event,
+    EventPublishError,
     EventRebuildError,
     KafkaEventPublisher,
     NoOpEventPublisher,
@@ -41,7 +44,7 @@ def _job(**overrides):
 
 
 def _schema(name):
-    return json.loads((EVENTS_DIR / name).read_text())
+    return json.loads((EVENTS_DIR / name).read_text(encoding="utf-8"))
 
 
 def test_episode_discovered_matches_contract():
@@ -106,3 +109,97 @@ def test_publisher_fails_fast_without_bootstrap():
 def test_topic_mapping():
     assert TOPIC_BY_EVENT_TYPE[EVENT_EPISODE_DISCOVERED] == "podcast.episode.discovered"
     assert TOPIC_BY_EVENT_TYPE[EVENT_JOB_FAILED] == "podcast.job.failed"
+
+class _FakeProducer:
+    """离线替代 confluent_kafka.Producer：可控 produce/flush/投递确认故障。"""
+
+    def __init__(self, config):
+        self.config = dict(config)
+        self.produce_error = None
+        self.delivery_error = None
+        self.flush_remaining = 0
+        self.flush_error = None
+        self.produced = []
+
+    def produce(self, topic, key=None, value=None, on_delivery=None):
+        if self.produce_error is not None:
+            raise self.produce_error
+        self.produced.append((topic, key, value))
+        if on_delivery is not None:
+            on_delivery(self.delivery_error, object())
+
+    def flush(self, timeout=None):
+        if self.flush_error is not None:
+            raise self.flush_error
+        return self.flush_remaining
+
+
+def _install_fake_producer(monkeypatch, fake):
+    monkeypatch.setattr(confluent_kafka, "Producer", lambda config: fake)
+    return fake
+
+
+def _kafka_publisher(monkeypatch, fake):
+    _install_fake_producer(monkeypatch, fake)
+    return KafkaEventPublisher("localhost:9092", timeout=1.0)
+
+
+def test_kafka_publish_produce_error_is_retryable(monkeypatch):
+    fake = _FakeProducer({})
+    fake.produce_error = confluent_kafka.KafkaException("produce boom")
+    publisher = _kafka_publisher(monkeypatch, fake)
+    with pytest.raises(EventPublishError):
+        publisher.publish(build_episode_discovered(_episode()))
+
+
+def test_kafka_publish_flush_remaining_is_retryable(monkeypatch):
+    fake = _FakeProducer({})
+    fake.flush_remaining = 1
+    publisher = _kafka_publisher(monkeypatch, fake)
+    with pytest.raises(EventPublishError):
+        publisher.publish(build_episode_discovered(_episode()))
+
+
+def test_kafka_publish_delivery_error_is_retryable(monkeypatch):
+    fake = _FakeProducer({})
+    fake.delivery_error = confluent_kafka.KafkaException("delivery failed")
+    publisher = _kafka_publisher(monkeypatch, fake)
+    with pytest.raises(EventPublishError):
+        publisher.publish(build_episode_discovered(_episode()))
+
+
+def test_kafka_publish_unknown_event_type_raises_value_error(monkeypatch):
+    fake = _FakeProducer({})
+    publisher = _kafka_publisher(monkeypatch, fake)
+    event = Event(
+        event_id="e1",
+        event_type="UnknownEvent",
+        version=1,
+        occurred_at="2026-10-25T00:00:00+00:00",
+        payload={},
+    )
+    with pytest.raises(ValueError):
+        publisher.publish(event)
+    assert fake.produced == []  # 未知 topic 时不发送
+
+
+def test_kafka_publish_success_waits_for_confirmation(monkeypatch):
+    fake = _FakeProducer({})
+    publisher = _kafka_publisher(monkeypatch, fake)
+    publisher.publish(build_episode_discovered(_episode()))
+    assert len(fake.produced) == 1  # 正常路径：produce + flush(0) 无异常
+
+
+def test_kafka_publisher_close_is_idempotent_and_swallows_flush_error(monkeypatch):
+    fake = _FakeProducer({})
+    publisher = _kafka_publisher(monkeypatch, fake)
+    fake.flush_error = confluent_kafka.KafkaException("flush boom")
+    publisher.close()  # 关闭时 flush 异常被吞，不抛出
+    publisher.close()  # 重复关闭安全
+
+
+def test_publisher_from_env_builds_kafka_publisher_when_configured(monkeypatch):
+    fake = _FakeProducer({})
+    _install_fake_producer(monkeypatch, fake)
+    publisher = publisher_from_env({"KAFKA_BOOTSTRAP": "localhost:9092"})
+    assert isinstance(publisher, KafkaEventPublisher)
