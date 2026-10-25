@@ -315,3 +315,126 @@ def test_stale_scan_is_throttled_not_every_iteration(monkeypatch):
     assert runner.calls == 7
     assert len(captured) == 2  # 起始 1 次 + 5s 触发 1 次，而非每轮 7 次
     assert all(value == 3600.0 for value in captured)  # 使用配置的 staleness 阈值
+
+# ---- 采集调度钩子（OP-013）----
+
+def test_collector_hook_throttled_not_every_iteration():
+    calls = {"n": 0}
+
+    def _collector():
+        calls["n"] += 1
+
+    clock = {"t": 0.0}
+    stop = threading.Event()
+    state = {"n": 0}
+
+    def _clock():
+        return clock["t"]
+
+    def _wait(timeout):
+        clock["t"] += 1.0
+        state["n"] += 1
+        if state["n"] >= 7:
+            stop.set()
+            return True
+        return False
+
+    runner = _RecordingRunner([RunOutcome(status="no_task")] * 20)
+    WorkerRuntime(
+        runner,
+        _session_factory(),
+        config=RuntimeConfig(
+            idle_interval_seconds=1.0,
+            stale_scan_interval_seconds=10 ** 9,
+            collect_interval_seconds=5.0,
+        ),
+        stop_event=stop,
+        clock=_clock,
+        wait=_wait,
+        collector=_collector,
+    ).run()
+
+    assert runner.calls == 7
+    assert calls["n"] == 2  # 起始 1 次 + 5s 触发 1 次，而非每轮 7 次
+
+
+def test_collector_exception_does_not_break_loop():
+    calls = {"n": 0}
+
+    def _collector():
+        calls["n"] += 1
+        raise RuntimeError("collect boom")
+
+    stop = threading.Event()
+    state = {"n": 0}
+
+    def _wait(timeout):
+        state["n"] += 1
+        if state["n"] >= 2:
+            stop.set()
+            return True
+        return False
+
+    runner = _RecordingRunner([RunOutcome(status="no_task")] * 5)
+    WorkerRuntime(
+        runner,
+        _session_factory(),
+        config=RuntimeConfig(
+            idle_interval_seconds=0.0,
+            stale_scan_interval_seconds=10 ** 9,
+            collect_interval_seconds=0.0,
+        ),
+        stop_event=stop,
+        wait=_wait,
+        collector=_collector,
+    ).run()  # 不得抛出
+
+    assert runner.calls == 2  # 采集异常未阻断任务轮询
+    assert calls["n"] == 1  # 退出发生在第 2 轮空闲等待，故仅触发 1 次采集；关键是未抛异常
+
+
+def test_build_components_collector_wiring(monkeypatch, tmp_path):
+    import services.worker.main as main_mod
+
+    monkeypatch.setattr(main_mod, "publisher_from_env", lambda env=None: NoOpEventPublisher())
+    base = {"DATABASE_URL": "sqlite://", "AUDIO_STORAGE_ROOT": str(tmp_path / "audio")}
+
+    without = main_mod.build_components(dict(base))
+    try:
+        assert without.collector is None  # 未配置 feed → 跳过采集
+    finally:
+        without.close()
+
+    with_feeds = main_mod.build_components({**base, "COLLECTOR_FEEDS": "podA|https://x/a.xml"})
+    try:
+        assert callable(with_feeds.collector)
+    finally:
+        with_feeds.close()
+
+
+def test_build_components_invalid_feed_config_fails_fast_and_releases_engine(monkeypatch, tmp_path):
+    import services.worker.main as main_mod
+
+    disposed = {"n": 0}
+
+    def _sf(env=None):
+        engine = create_engine("sqlite://")
+        original = engine.dispose
+
+        def _d():
+            disposed["n"] += 1
+            return original()
+
+        engine.dispose = _d
+        return make_session_factory(engine), engine
+
+    monkeypatch.setattr(main_mod, "session_factory_from_env", _sf)
+    monkeypatch.setattr(main_mod, "publisher_from_env", lambda env=None: NoOpEventPublisher())
+    with pytest.raises(ValueError):  # FeedConfigError 为 ValueError 子类
+        main_mod.build_components(
+            {
+                "DATABASE_URL": "sqlite://",
+                "COLLECTOR_FEEDS_FILE": str(tmp_path / "missing_feeds.txt"),
+            }
+        )
+    assert disposed["n"] == 1  # 初始化中途失败 → Engine 已释放

@@ -28,6 +28,7 @@ class RuntimeConfig:
     stale_scan_interval_seconds: float = 60.0
     staleness_seconds: float = 3600.0
     error_backoff_seconds: float = 5.0
+    collect_interval_seconds: float = 900.0
     max_retries: int = jobs.MAX_RETRIES
 
     @classmethod
@@ -49,6 +50,7 @@ class RuntimeConfig:
                 "WORKER_STALE_SCAN_INTERVAL_SEC", cls.stale_scan_interval_seconds
             ),
             staleness_seconds=_num("WORKER_STALENESS_SEC", cls.staleness_seconds),
+            collect_interval_seconds=_num("COLLECTOR_INTERVAL_SEC", cls.collect_interval_seconds),
         )
 
 
@@ -65,6 +67,7 @@ class WorkerRuntime:
         clock: Callable[[], float] = time.monotonic,
         wait: Optional[Callable[[float], bool]] = None,
         on_iteration: Optional[Callable[[object], None]] = None,
+        collector: Optional[Callable[[], object]] = None,
         logger_: Optional[logging.Logger] = None,
     ) -> None:
         self._runner = runner
@@ -75,9 +78,12 @@ class WorkerRuntime:
         # wait(timeout) 返回 True 表示已请求退出；默认绑定 stop_event.wait（可被打断）
         self._wait = wait if wait is not None else self._stop.wait
         self._on_iteration = on_iteration
+        self._collector = collector
         self._logger = logger_ or logger
         # 启动即做一次 stale 扫描，其后按间隔节流
         self._next_stale_at = self._clock()
+        # 采集：仅当注入 collector 时启用；启动即首次采集，其后按 COLLECTOR_INTERVAL_SEC 节流
+        self._next_collect_at = self._clock() if collector is not None else None
 
     def run(self) -> None:
         while not self._stop.is_set():
@@ -96,7 +102,23 @@ class WorkerRuntime:
                 if self._sleep(self._config.idle_interval_seconds):
                     break
 
+            self._maybe_collect()
             self._maybe_requeue_stale()
+
+    def _maybe_collect(self) -> None:
+        """按 `collect_interval_seconds` 节流执行采集调度（非每轮）；未注入 collector 时不做事。
+
+        采集异常记录日志但不影响任务轮询与优雅退出。
+        """
+        if self._collector is None or self._next_collect_at is None:
+            return
+        if self._clock() < self._next_collect_at:
+            return
+        try:
+            self._collector()
+        except Exception:  # noqa: BLE001 - 采集异常不得破坏任务轮询/退出
+            self._logger.exception("采集调度异常")
+        self._next_collect_at = self._clock() + self._config.collect_interval_seconds
 
     def _maybe_requeue_stale(self) -> None:
         if self._clock() < self._next_stale_at:

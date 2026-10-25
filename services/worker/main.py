@@ -18,12 +18,15 @@ import signal
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Callable, Dict, Optional
 
 from sqlalchemy.engine import Engine
 
 from services.api.app.db.session import SessionFactory, session_factory_from_env
 from services.api.app.models.processing_job import JobType
+from services.collector.feeds import load_feed_specs
+from services.collector.fetcher import HttpFeedFetcher
+from services.collector.scheduler import collect_feeds
 from services.worker.download_processor import DownloadProcessor
 from services.worker.events import EventPublisher, publisher_from_env
 from services.worker.processors import ProcessorRegistry
@@ -64,6 +67,31 @@ def build_default_registry(
     return registry
 
 
+def _build_collector(env, session_factory) -> Optional[Callable[[], object]]:
+    """配置了 Feed 源时构建采集调度器；未配置则返回 None（Worker 仍正常运行，仅记录日志）。"""
+    feeds = load_feed_specs(env)  # 非法配置 → FeedConfigError（fail-fast；由 build_components 释放资源）
+    if not feeds:
+        logger.info("未配置采集 Feed（COLLECTOR_FEEDS_FILE / COLLECTOR_FEEDS），跳过采集调度")
+        return None
+    fetcher = HttpFeedFetcher()
+    logger.info("已配置 %d 个采集 Feed", len(feeds))
+
+    def _run_collect() -> None:
+        stats = collect_feeds(session_factory, fetcher, feeds)
+        logger.info(
+            "采集轮次完成：feeds_ok=%d feeds_failed=%d new=%d existing=%d skipped=%d jobs=%d events=%d",
+            stats.feeds_ok,
+            stats.feeds_failed,
+            stats.episodes_new,
+            stats.episodes_existing,
+            stats.episodes_skipped,
+            stats.jobs_created,
+            stats.events_created,
+        )
+
+    return _run_collect
+
+
 @dataclass
 class WorkerComponents:
     session_factory: SessionFactory
@@ -73,6 +101,7 @@ class WorkerComponents:
     runner: WorkerRunner
     publisher: EventPublisher
     config: RuntimeConfig
+    collector: Optional[Callable[[], object]] = None
 
     def close(self) -> None:
         """正常/异常退出：关闭 Publisher（冲刷）并 dispose Engine。"""
@@ -92,6 +121,7 @@ def build_components(env: Optional[Dict[str, str]] = None, *, transcriber=None) 
         registry = build_default_registry(store=store, publisher=publisher, transcriber=transcriber)
         runner = WorkerRunner(registry)
         config = RuntimeConfig.from_env(env)
+        collector = _build_collector(env, session_factory)
     except BaseException:
         if publisher is not None:
             publisher.close()
@@ -105,6 +135,7 @@ def build_components(env: Optional[Dict[str, str]] = None, *, transcriber=None) 
         runner=runner,
         publisher=publisher,
         config=config,
+        collector=collector,
     )
 
 
@@ -139,6 +170,7 @@ def main(argv=None) -> int:
             components.session_factory,
             config=components.config,
             stop_event=stop_event,
+            collector=components.collector,
         )
         logger.info(
             "Worker 启动：注册处理器=%s，音频存储根=%s",
