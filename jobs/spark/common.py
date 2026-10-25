@@ -58,14 +58,23 @@ def parse_args(argv: Optional[Sequence[str]] = None, *, prog: Optional[str] = No
 
 
 def spark_session(app_name: str = "podcastark-spark"):
-    """创建/获取 `SparkSession`（延迟导入 `pyspark`）。未安装 → `SparkUnavailableError`。"""
+    """创建/获取 `SparkSession`（延迟导入 `pyspark`）。
+
+    - `pyspark` 未安装 → `SparkUnavailableError`；
+    - 无法启动运行环境（通常为缺少 Java/`JAVA_HOME`）→ 同样包装为 `SparkUnavailableError`（如实失败，不假装可用）。
+    """
     try:
         from pyspark.sql import SparkSession
     except ImportError as exc:  # pragma: no cover - 依赖未安装路径
         raise SparkUnavailableError(
-            "未安装 pyspark；真实 Spark 运行需另行批准新增依赖（本轮不引入）。"
+            "未安装 pyspark；真实 Spark 运行需另行批准新增依赖。"
         ) from exc
-    return SparkSession.builder.appName(app_name).getOrCreate()
+    try:
+        return SparkSession.builder.appName(app_name).getOrCreate()
+    except Exception as exc:  # noqa: BLE001 - 启动失败统一为可用性错误
+        raise SparkUnavailableError(
+            f"无法启动 Spark 运行环境（通常为缺少 Java/JAVA_HOME）：{exc}"
+        ) from exc
 
 
 def not_implemented(task: str, reason: str) -> NotImplementedError:

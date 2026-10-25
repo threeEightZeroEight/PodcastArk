@@ -1,7 +1,15 @@
-"""Spark 离线任务测试（纯 Python，离线；不依赖 pyspark / 真实 ES）。"""
+"""Spark 离线任务测试（纯 Python，离线；不依赖真实 Java/ES）。"""
+import sys
+
 import pytest
 
-from jobs.spark import clean_transcripts, common, index_builder, topic_clustering
+from jobs.spark import (
+    clean_transcripts,
+    common,
+    index_builder,
+    recommendation_features,
+    trend_analysis,
+)
 from jobs.spark.index_builder import IndexRebuildError, current_version, rebuild_indexes
 from services.worker.index_types import IndexEpisodeMeta, IndexSegment, IndexSnapshot
 from services.worker.search_index import (
@@ -47,7 +55,10 @@ def test_validate_run_id_rejects_invalid():
         common.validate_run_id("bad id!")
 
 
-def test_spark_session_unavailable_without_pyspark():
+def test_spark_session_unavailable_without_pyspark(monkeypatch):
+    # 模拟 pyspark 未安装（当前环境已安装 pyspark，但可能缺少 Java）
+    monkeypatch.setitem(sys.modules, "pyspark", None)
+    monkeypatch.setitem(sys.modules, "pyspark.sql", None)
     with pytest.raises(common.SparkUnavailableError):
         common.spark_session()
 
@@ -58,7 +69,8 @@ def test_not_implemented_helper_carries_reason():
 
 
 def test_skeleton_tasks_do_not_invent_rules():
-    for module in (clean_transcripts, topic_clustering):
+    # topic_clustering 已实现（真实 Spark pipeline），不再是骨架
+    for module in (clean_transcripts, trend_analysis, recommendation_features):
         with pytest.raises(NotImplementedError):
             module.main(["--input", "i", "--output", "o", "--run-id", "run_1"])
 

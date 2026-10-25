@@ -1,22 +1,400 @@
-"""主题聚类（`topic_clustering.py`，OP-013）——**骨架**。
+"""Spark 全局主题聚类（`topic_clustering.py`，OP-015）。
 
-设计参考：规格书 §2.1 `topics`/`segment_topics` 表；实现文档 §9「embedding+text → 聚类标签」。
-**待决策（未定，不自行发明）**：
-- 聚类算法与参数（是否 KMeans、k 的确定方式）；
-- `topic_id` 生成规则与 `name`（关键词/LLM）来源；
-- 写回 MySQL 的幂等契约（与在线 Analyzer 的 `topics` upsert 关系）；
-- 真实 embedding 来源（当前未接入）。
+- **核心算法**：PySpark **MLlib KMeans**（真实 DataFrame 分布式计算，非纯 Python 循环）。
+  输入：`segments JOIN episodes JOIN vector_embeddings(kind='SEGMENT')`（JDBC 读 MySQL）。
+- **纯 Python 核心**（可离线测试）：BLOB 解码与校验、run-scoped `topic_id`、关键词命名、评分换算、JDBC URL 转换、发布编排（staging→校验→发布）。
+- **发布**：复用 `services/api/app/db/topic_releases.py` + `jobs/spark/topic_publication.py`；
+  先建 STAGING release → 写入 topics / TOPIC 向量 / segment_topics → 校验 → 切指针 → ES 重建。
+  失败保留旧版本可用；`segment_topics` 由 Spark **分区并行 JDBC 写入**（不全量收集到 Driver）。
+- **命名**：离线关键词 Top-N（中文 2-gram + 英文词，内置最小停用词表）；无法提取 → `topic-{id}`。
+- **评分**：`score` = 该 segment 向量与所属质心的**余弦相似度**（由 L2 归一化向量欧氏距离换算）。
+- **未接入**：真实 embedding（当前仅有 Fake 向量）、真实 ES 客户端。真实 Spark 运行需 Java。
 """
 from __future__ import annotations
 
-from typing import Optional, Sequence
+import hashlib
+import math
+import re
+import struct
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Sequence, Tuple
+from urllib.parse import urlparse
 
-from jobs.spark.common import not_implemented, parse_args
+from jobs.spark.common import (
+    SparkConfigError,
+    build_parser,
+    spark_session,
+    validate_run_id,
+)
+from jobs.spark.topic_publication import (
+    PublicationResult,
+    publish_release_and_rebuild,
+)
+from services.api.app.db import topic_releases as tr
+from services.api.app.models.embedding import EmbeddingKind, VectorEmbedding
+
+EMBEDDING_DIM = 1024
+DEFAULT_SEED = 42
+DEFAULT_MAX_ITER = 20
+DEFAULT_TOP_N = 3
+DEFAULT_SAMPLE_PER_CLUSTER = 200
+CENTROID_MODEL = "kmeans-centroid"
+
+# 内置**最小**停用词表（中文常用虚词 + 英文常用词；非权威词表，仅用于离线关键词回退）
+STOPWORDS = frozenset(
+    {
+        "的", "了", "是", "在", "我", "你", "他", "她", "它", "我们", "你们", "他们",
+        "这", "那", "和", "与", "及", "或", "而", "就", "都", "也", "还", "很", "要",
+        "会", "能", "可以", "一个", "一种", "什么", "怎么", "为什么", "如果", "因为",
+        "所以", "但是", "然后", "就是", "其实", "这样", "那样", "时候", "自己",
+        "the", "a", "an", "and", "or", "but", "to", "of", "in", "on", "for", "is",
+        "are", "was", "were", "be", "it", "this", "that", "with", "as", "at", "by",
+    }
+)
+
+_TOKEN_RE = re.compile(r"[\u4e00-\u9fff]{2,}|[A-Za-z][A-Za-z0-9]+")
+_RELEASE_COLUMNS = ("segment_id", "topic_id", "score", "release_id")
+
+
+# ---------------------------------------------------------------------------
+# 纯 Python 核心（可离线测试）
+# ---------------------------------------------------------------------------
+
+
+def topic_id_for(run_id: str, cluster_index: int) -> str:
+    """run-scoped 主题 id（不同 run 的同一簇不保证同 id）。"""
+    return hashlib.sha1(f"{run_id}:{cluster_index}".encode("utf-8")).hexdigest()[:16]
+
+
+def cosine_from_l2_distance(distance: float) -> float:
+    """L2 归一化向量间的欧氏距离 → 余弦相似度（恒等 `1 - d²/2`），裁剪到 [0,1]。"""
+    value = 1.0 - (distance * distance) / 2.0
+    return max(0.0, min(1.0, value))
+
+
+def decode_and_validate(blob, dim: int) -> Tuple[Optional[List[float]], Optional[str]]:
+    """BLOB → float 列表；无效返回 `(None, 原因)`（missing/bad_length/non_finite/zero_vector）。"""
+    if blob is None:
+        return None, "missing"
+    if len(blob) != 4 * dim:
+        return None, "bad_length"
+    values = list(struct.unpack(f"<{dim}f", blob))
+    for value in values:
+        if not math.isfinite(value):
+            return None, "non_finite"
+    if all(value == 0.0 for value in values):
+        return None, "zero_vector"
+    return values, None
+
+
+def encode_vector(values: Sequence[float]) -> bytes:
+    """float32 小端 BLOB（与在线 Analyzer 写入格式一致）。"""
+    return struct.pack(f"<{len(values)}f", *values)
+
+
+def extract_keywords(
+    text: str, *, top_n: int = DEFAULT_TOP_N, stopwords=frozenset(STOPWORDS)
+) -> List[str]:
+    """离线关键词 Top-N：中文切 2-gram、英文按词，过滤停用词后按频次排序。
+
+    不使用空格切词（中文不适用）；不引入分词依赖。
+    """
+    tokens: List[str] = []
+    for match in _TOKEN_RE.finditer(text or ""):
+        token = match.group(0)
+        if token.isascii():
+            lowered = token.lower()
+            if lowered not in stopwords:
+                tokens.append(lowered)
+        else:
+            for index in range(len(token) - 1):
+                gram = token[index : index + 2]
+                if gram not in stopwords:
+                    tokens.append(gram)
+    counts: Dict[str, int] = {}
+    for token in tokens:
+        counts[token] = counts.get(token, 0) + 1
+    ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    return [token for token, _ in ranked[:top_n]]
+
+
+def cluster_name(
+    cluster_index: int,
+    run_id: str,
+    texts: Sequence[str],
+    *,
+    top_n: int = DEFAULT_TOP_N,
+    stopwords=frozenset(STOPWORDS),
+) -> str:
+    """簇名称：关键词 Top-N；无关键词 → `topic-{id}`（不伪造语义标签）。"""
+    keywords = extract_keywords(" ".join(texts), top_n=top_n, stopwords=stopwords) if texts else []
+    return "/".join(keywords) if keywords else f"topic-{topic_id_for(run_id, cluster_index)}"
+
+
+def to_jdbc_url(database_url: str) -> Tuple[str, Dict[str, str]]:
+    """SQLAlchemy URL → (JDBC URL, 连接属性)。"""
+    parsed = urlparse(database_url)
+    dialect = parsed.scheme.split("+")[0]
+    if dialect not in ("mysql", "postgresql"):
+        raise SparkConfigError(f"不支持的数据库方言：{parsed.scheme!r}")
+    host = parsed.hostname or "localhost"
+    port = parsed.port or (3306 if dialect == "mysql" else 5432)
+    database = (parsed.path or "/").lstrip("/")
+    jdbc = f"jdbc:{dialect}://{host}:{port}/{database}"
+    properties: Dict[str, str] = {}
+    if parsed.username:
+        properties["user"] = parsed.username
+    if parsed.password:
+        properties["password"] = parsed.password
+    if dialect == "mysql":
+        properties["driver"] = "com.mysql.cj.jdbc.Driver"
+    return jdbc, properties
+
+
+# ---------------------------------------------------------------------------
+# 发布编排（可离线测试，不依赖 Spark）
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class StagedTopic:
+    topic_id: str
+    name: str
+
+
+def begin_staging(session_factory, *, release_id: str, run_id: str) -> None:
+    """创建/复用 STAGING release（重跑幂等）。"""
+    with session_factory() as session:
+        tr.begin_release(session, release_id=release_id, run_id=run_id)
+        session.commit()
+
+
+def write_release_topics(
+    session_factory,
+    *,
+    release_id: str,
+    topics: Sequence[StagedTopic],
+    topic_vectors: Sequence[Tuple[str, Sequence[float]]] = (),
+    model: str = CENTROID_MODEL,
+) -> None:
+    """写入该 release 的 topics（k 行，driver 侧）与其 TOPIC 向量。
+
+    `vector_embeddings.id = f"TOPIC_{topic_id}"`，`topic_id` run-scoped 唯一 → 不覆盖其它 release。
+    """
+    with session_factory() as session:
+        for topic in topics:
+            tr.add_topic(
+                session,
+                release_id=release_id,
+                topic_id=topic.topic_id,
+                name=topic.name,
+                embedding_id=f"TOPIC_{topic.topic_id}",
+            )
+        for topic_id, vector in topic_vectors:
+            session.add(
+                VectorEmbedding(
+                    id=f"TOPIC_{topic_id}",
+                    ref_id=topic_id,
+                    kind=EmbeddingKind.TOPIC,
+                    dim=len(vector),
+                    model=model,
+                    embedding=encode_vector(vector),
+                )
+            )
+        session.commit()
+
+
+def finalize_release(session_factory, *, release_id: str, rebuild) -> PublicationResult:
+    """校验并发布该 release（切指针 → ES 重建）。校验失败 → 指针不变、不切版本。"""
+    with session_factory() as session:
+        tr.validate_release(session, release_id)
+        session.commit()
+    return publish_release_and_rebuild(session_factory, release_id=release_id, rebuild=rebuild)
+
+
+def mark_staging_failed(session_factory, *, release_id: str, error: str) -> None:
+    """staging/校验阶段失败 → 标记 FAILED（仅当仍为 STAGING；已发布则不动指针）。"""
+    with session_factory() as session:
+        release = tr.get_release(session, release_id)
+        if release is not None and release.status.value == "STAGING":
+            tr.mark_release_failed(session, release_id, error)
+        session.commit()
+
+
+def _es_rebuild_stub() -> None:
+    raise RuntimeError("真实 Elasticsearch 客户端尚未接入（需另行批准）；索引状态将记为 FAILED")
+
+
+# ---------------------------------------------------------------------------
+# Spark pipeline（延迟 import pyspark；真实运行需 Java）
+# ---------------------------------------------------------------------------
+
+
+def read_segment_vectors(spark, jdbc_url: str, properties: Dict[str, str]):
+    """JDBC 读取 segment + podcast_id + 文本 + SEGMENT 向量（BLOB）。"""
+    query = (
+        "(SELECT s.id AS segment_id, s.text AS text, e.podcast_id AS podcast_id, "
+        "v.embedding AS embedding, v.dim AS dim "
+        "FROM segments s "
+        "JOIN episodes e ON e.id = s.episode_id "
+        "JOIN vector_embeddings v ON v.ref_id = s.id AND v.kind = 'SEGMENT') AS cluster_input"
+    )
+    return spark.read.jdbc(url=jdbc_url, table=query, properties=properties)
+
+
+def prepare_features(spark, dataframe, *, dim: int = EMBEDDING_DIM, seed: int = DEFAULT_SEED):
+    """解码/校验向量 → `array<float>` → 归一化特征；返回 (features_df, 有效数, 跳过数)。
+
+    无效（缺失/长度错/非有限/全零）向量被**剔除并计数**，绝不当作零向量。
+    """
+    from pyspark.ml.feature import Normalizer, VectorAssembler
+
+    from pyspark.sql import functions as F
+    from pyspark.sql.types import ArrayType, FloatType
+
+    def _decode(blob):
+        values, _reason = decode_and_validate(blob, dim)
+        return values
+
+    decode_udf = F.udf(_decode, ArrayType(FloatType()))
+    decoded = dataframe.withColumn("vector", decode_udf(F.col("embedding")))
+    total = decoded.count()
+    valid = decoded.filter(F.col("vector").isNotNull())
+    valid_count = valid.count()
+    skipped = total - valid_count
+
+    assembler = VectorAssembler(inputCols=["vector"], outputCol="features_raw")
+    normalized = Normalizer(p=2.0, inputCol="features_raw", outputCol="features")
+    features = normalized.transform(assembler.transform(valid))
+    return features, valid_count, skipped
+
+
+def run_kmeans(features, *, k: int, seed: int = DEFAULT_SEED, max_iter: int = DEFAULT_MAX_ITER):
+    """MLlib KMeans（真实分布式）；返回带 `cluster` 列的 DataFrame 与质心。"""
+    from pyspark.ml.clustering import KMeans
+
+    model = KMeans(
+        featuresCol="features", predictionCol="cluster", k=k, seed=seed, maxIter=max_iter
+    ).fit(features)
+    return model.transform(features), model.clusterCenters()
+
+
+def collect_cluster_texts(predictions, *, k: int, sample_per_cluster: int = DEFAULT_SAMPLE_PER_CLUSTER, seed: int = DEFAULT_SEED) -> Dict[int, List[str]]:
+    """每簇取有限样本文本到 driver（k × N 行，受控；**不**收集全量）。"""
+    from pyspark.sql import Window
+    from pyspark.sql import functions as F
+
+    window = Window.partitionBy("cluster").orderBy(F.rand(seed))
+    sampled = (
+        predictions.withColumn("rank", F.row_number().over(window))
+        .filter(F.col("rank") <= sample_per_cluster)
+        .select("cluster", "text")
+    )
+    result: Dict[int, List[str]] = {}
+    for row in sampled.collect():
+        result.setdefault(int(row["cluster"]), []).append(row["text"])
+    return result
+
+
+def write_segment_topics(spark, predictions, centers, *, jdbc_url, properties, release_id, run_id, k):
+    """把 (segment_id, topic_id, score, release_id) **分区并行**写入 `segment_topics`。
+
+    `score` = 与所属质心的余弦相似度（明确含义，非概率）。
+    """
+    from pyspark.sql import functions as F
+    from pyspark.sql.types import DoubleType
+
+    center_list = [list(map(float, center)) for center in centers]
+    cluster_to_topic = {index: topic_id_for(run_id, index) for index in range(k)}
+
+    topic_map = F.create_map(
+        *[item for pair in [(F.lit(key), F.lit(value)) for key, value in cluster_to_topic.items()] for item in pair]
+    )
+    score_udf = F.udf(lambda values, cluster: float(cosine_from_l2_distance(
+        math.sqrt(sum((a - b) ** 2 for a, b in zip(list(values), center_list[int(cluster)])))
+    )), DoubleType())
+
+    assignments = (
+        predictions.select("segment_id", "features", "cluster")
+        .withColumn("topic_id", topic_map[F.col("cluster")])
+        .withColumn("score", score_udf(F.col("features"), F.col("cluster")))
+        .withColumn("release_id", F.lit(release_id))
+        .select("segment_id", "topic_id", "score", "release_id")
+    )
+    assignments.write.jdbc(url=jdbc_url, table="segment_topics", mode="append", properties=properties)
+    return assignments
+
+
+def write_summary(spark, output_path: str, topics: Sequence[StagedTopic], sizes: Dict[int, int]) -> None:
+    """聚类摘要写入 `--output`（Parquet；仅 k 行）。"""
+    rows = [
+        (topic.topic_id, topic.name, int(sizes.get(index, 0)))
+        for index, topic in enumerate(topics)
+    ]
+    spark.createDataFrame(rows, ["topic_id", "name", "size"]).write.mode("overwrite").parquet(output_path)
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def build_cluster_parser(prog: Optional[str] = None):
+    parser = build_parser(prog)
+    parser.add_argument("--k", type=int, required=True, help="聚类数（必填；> 0 且 ≤ 有效样本数）")
+    return parser
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    config = parse_args(argv, prog="topic_clustering")
-    raise not_implemented(
-        "topic_clustering",
-        f"聚类算法/参数与 topic 写回契约待明确（input={config.input_path!r}）；不自行发明业务规则。",
-    )
+    """`spark-submit jobs/spark/topic_clustering.py --input <DATABASE_URL> --output <parquet> --run-id <id> --k <N>`"""
+    namespace = build_cluster_parser(prog="topic_clustering").parse_args(argv)
+    run_id = validate_run_id(namespace.run_id)
+    if namespace.k <= 0:
+        raise SparkConfigError(f"--k 必须 > 0，收到 {namespace.k}")
+
+    spark = spark_session("podcastark-topic-clustering")  # 无 Java → 抛出（如实失败）
+    jdbc_url, properties = to_jdbc_url(namespace.input)
+
+    dataframe = read_segment_vectors(spark, jdbc_url, properties)
+    features, valid_count, skipped = prepare_features(spark, dataframe, dim=EMBEDDING_DIM, seed=DEFAULT_SEED)
+    if valid_count == 0:
+        raise SparkConfigError("无有效向量样本，无法聚类")
+    if namespace.k > valid_count:
+        raise SparkConfigError(f"--k({namespace.k}) 超过有效样本数({valid_count})")
+
+    predictions, centers = run_kmeans(features, k=namespace.k, seed=DEFAULT_SEED, max_iter=DEFAULT_MAX_ITER)
+    cluster_texts = collect_cluster_texts(predictions, k=namespace.k, seed=DEFAULT_SEED)
+    topics = [
+        StagedTopic(
+            topic_id=topic_id_for(run_id, index),
+            name=cluster_name(index, run_id, cluster_texts.get(index, [])),
+        )
+        for index in range(namespace.k)
+    ]
+    topic_vectors = [(topic.topic_id, centers[index]) for index, topic in enumerate(topics)]
+    sizes = {index: len(cluster_texts.get(index, [])) for index in range(namespace.k)}
+
+    session_factory, engine = _session_factory(namespace.input)
+    try:
+        begin_staging(session_factory, release_id=run_id, run_id=run_id)
+        write_release_topics(
+            session_factory, release_id=run_id, topics=topics, topic_vectors=topic_vectors
+        )
+        write_segment_topics(
+            spark, predictions, centers, jdbc_url=jdbc_url, properties=properties,
+            release_id=run_id, run_id=run_id, k=namespace.k,
+        )
+        write_summary(spark, namespace.output, topics, sizes)
+    except Exception as exc:  # noqa: BLE001 - staging 失败需标记并上抛
+        mark_staging_failed(session_factory, release_id=run_id, error=f"{type(exc).__name__}: {exc}")
+        raise
+
+    finalize_release(session_factory, release_id=run_id, rebuild=_es_rebuild_stub)
+    engine.dispose()
+    return 0
+
+
+def _session_factory(database_url: str):
+    from services.api.app.db.session import session_factory_from_env
+
+    return session_factory_from_env({"DATABASE_URL": database_url})
