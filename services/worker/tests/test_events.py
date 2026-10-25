@@ -11,6 +11,7 @@ from services.api.app.models.episode import EpisodeStatus
 from services.api.app.models.processing_job import JobType
 from services.worker.events import (
     EVENT_EPISODE_DISCOVERED,
+    EVENT_INDEX_UPDATED,
     EVENT_JOB_FAILED,
     EVENT_SEGMENT_ANALYZED,
     TOPIC_BY_EVENT_TYPE,
@@ -20,6 +21,7 @@ from services.worker.events import (
     KafkaEventPublisher,
     NoOpEventPublisher,
     build_episode_discovered,
+    build_index_updated,
     build_job_failed,
     build_segment_analyzed,
     deterministic_event_id,
@@ -69,6 +71,24 @@ def test_job_failed_matches_contract():
     assert set(event.payload.keys()) >= set(schema["properties"]["payload"]["required"])
     assert event.payload["job_id"] == "j1" and event.payload["job_type"] == "DOWNLOAD"
     assert event.event_id == deterministic_event_id(EVENT_JOB_FAILED, "j1")
+
+
+def test_index_updated_matches_contract():
+    event = build_index_updated(
+        "ep1", indexed_segments=3, index_name="segment_index", took_ms=12
+    )
+    schema = _schema("index_updated.json")
+    assert event.event_type == EVENT_INDEX_UPDATED
+    assert set(event.to_dict().keys()) == set(schema["properties"].keys())
+    assert set(event.payload.keys()) == set(schema["properties"]["payload"]["properties"].keys())
+    assert set(event.payload.keys()) >= set(schema["properties"]["payload"]["required"])
+    assert event.payload == {
+        "episode_id": "ep1",
+        "indexed_segments": 3,
+        "index_name": "segment_index",
+        "took_ms": 12,
+    }
+    assert event.event_id == deterministic_event_id(EVENT_INDEX_UPDATED, "ep1")
 
 
 def test_segment_analyzed_matches_contract():
@@ -139,6 +159,7 @@ def test_topic_mapping():
     assert TOPIC_BY_EVENT_TYPE[EVENT_EPISODE_DISCOVERED] == "podcast.episode.discovered"
     assert TOPIC_BY_EVENT_TYPE[EVENT_JOB_FAILED] == "podcast.job.failed"
     assert TOPIC_BY_EVENT_TYPE[EVENT_SEGMENT_ANALYZED] == "podcast.segment.analyzed"
+    assert TOPIC_BY_EVENT_TYPE[EVENT_INDEX_UPDATED] == "podcast.index.updated"
 
 class _FakeProducer:
     """离线替代 confluent_kafka.Producer：可控 produce/flush/投递确认故障。"""

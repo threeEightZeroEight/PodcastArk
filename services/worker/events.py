@@ -23,12 +23,14 @@ from typing import Any, Dict, Optional, Protocol, runtime_checkable
 EVENT_EPISODE_DISCOVERED = "EpisodeDiscovered"
 EVENT_JOB_FAILED = "JobFailed"
 EVENT_SEGMENT_ANALYZED = "SegmentAnalyzed"
+EVENT_INDEX_UPDATED = "IndexUpdated"
 
 # Kafka topic（对齐实现文档 §4.4）
 TOPIC_BY_EVENT_TYPE: Dict[str, str] = {
     EVENT_EPISODE_DISCOVERED: "podcast.episode.discovered",
     EVENT_JOB_FAILED: "podcast.job.failed",
     EVENT_SEGMENT_ANALYZED: "podcast.segment.analyzed",
+    EVENT_INDEX_UPDATED: "podcast.index.updated",
 }
 
 # 固定命名空间（UUIDv5 确定性派生 event_id）
@@ -192,6 +194,28 @@ def build_segment_analyzed(
         "chapters": [_chapter_to_dict(c) for c in (chapters or [])],
     }
     return build_event(EVENT_SEGMENT_ANALYZED, episode_id, payload, occurred_at=occurred_at)
+
+
+def build_index_updated(
+    episode_id: str,
+    *,
+    indexed_segments: int,
+    index_name: str,
+    took_ms: int,
+    occurred_at: Optional[str] = None,
+) -> Event:
+    """构造 `IndexUpdated` 事件（对齐契约 `index_updated.json`）。
+
+    payload：`episode_id / indexed_segments / index_name / took_ms`（均为必需字段）。
+    `index_name` 为**对外别名**（如 `segment_index`）。
+    """
+    payload = {
+        "episode_id": episode_id,
+        "indexed_segments": int(indexed_segments),
+        "index_name": index_name,
+        "took_ms": int(took_ms),
+    }
+    return build_event(EVENT_INDEX_UPDATED, episode_id, payload, occurred_at=occurred_at)
 
 
 class EventPublishError(RuntimeError):
