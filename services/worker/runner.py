@@ -6,29 +6,42 @@
 事务模型（明确边界）：
 - **phase 1（事务）**：`claim_next_job` → `RUNNING`，**提交**（落库 RUNNING，支持中断回收）。
 - **phase 2（无事务）**：执行 Processor（可能耗时/外部 I/O），执行期**不持有数据库事务**。
-- **phase 3（事务）**：成功 → `transition_episode` + `complete_job`，**提交**；
-                        失败 → **独立事务** `fail_job`（重试/耗尽），**提交**。
+- **phase 3（事务）**：成功 → 推进 Episode + `complete_job`，**提交**；
+                        可重试失败 → 独立事务 `fail_job`（重试/耗尽），**提交**；
+                        不可重试失败 → 独立事务**终态**（Job `FAILED`，不消耗重试），**提交**。
 
-关键语义：
-- 处理器**成功但最终提交失败** → 承认存在**重复执行**可能，交由僵尸回收重试；真实 Processor 必须**幂等**。
-- 失败**不在**执行阶段的事务里持久化，而是通过可独立提交的事务写入，避免 Job 永久停留在 `RUNNING`。
-- 本骨架为 **at-least-once**：claim 后崩溃的 Job 停在 `RUNNING`，由 `requeue_stale_jobs` 回收重试。
+三条结果路径（保证 Job 与 Episode 一致）：
+- **成功**：`complete_job(SUCCESS)` + 按合法路径推进 Episode（如 `QUEUED→DOWNLOADING→TRANSCRIBING`）。
+- **可重试失败**（普通异常）：`fail_job` → `RETRYING`（<3）或耗尽 `FAILED`（+Episode `FAILED`）。
+- **不可重试失败**（`NonRetryableError`）：Job 直接**终态 `FAILED`、不消耗重试次数**，Episode 按状态机置 `FAILED`。
+
+其它：处理器成功但最终提交失败 → 承认**重复执行**可能（Processor 必须幂等）；
+at-least-once：claim 后崩溃的 Job 停在 `RUNNING`，由 `requeue_stale_jobs` 回收重试。
+状态转换集中：Episode 合法转移取自 `state_machine.EPISODE_TRANSITIONS`，Job 合法转移取自 `jobs.JOB_TRANSITIONS`；
+**不修改** `jobs.py` / `state_machine.py`。
 """
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable, List, Optional
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from services.api.app.db import jobs
-from services.api.app.db.state_machine import transition_episode
-from services.api.app.models.episode import Episode
+from services.api.app.db.state_machine import (
+    EPISODE_TRANSITIONS,
+    InvalidTransitionError,
+    transition_episode,
+)
+from services.api.app.models.episode import Episode, EpisodeStatus
+from services.api.app.models.podcast import LICENSE_STATUS_UNKNOWN, Podcast
 from services.api.app.models.processing_job import JobStatus, JobType, ProcessingJob
 from services.worker.processors import (
     EpisodeSnapshot,
+    NonRetryableError,
     ProcessorContext,
     ProcessorResult,
     ProcessorRegistry,
@@ -44,9 +57,26 @@ def _now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def transition_path(src: EpisodeStatus, dst: EpisodeStatus) -> Optional[List[EpisodeStatus]]:
+    """按集中的 `EPISODE_TRANSITIONS` 求 `src → dst` 的合法路径（BFS）；不可达返回 None。"""
+    if src == dst:
+        return []
+    queue: deque[tuple[EpisodeStatus, List[EpisodeStatus]]] = deque([(src, [])])
+    seen = {src}
+    while queue:
+        node, path = queue.popleft()
+        for nxt in EPISODE_TRANSITIONS.get(node, set()):
+            if nxt == dst:
+                return path + [nxt]
+            if nxt not in seen:
+                seen.add(nxt)
+                queue.append((nxt, path + [nxt]))
+    return None
+
+
 @dataclass(frozen=True, slots=True)
 class RunOutcome:
-    status: str  # no_task | succeeded | failed | error
+    status: str  # no_task | succeeded | failed | non_retryable | error
     job_id: Optional[str] = None
     error: Optional[str] = None
 
@@ -93,7 +123,7 @@ class WorkerRunner:
             episode_id = claimed.episode_id
             session.commit()
 
-        # 读取执行上下文（只读快照），随后关闭会话 —— 执行阶段不持有事务
+        # 读取执行上下文（只读快照，含授权字段），随后关闭会话 —— 执行阶段不持有事务
         context = ProcessorContext(
             job_id=job_id,
             job_type=claimed_type,
@@ -104,7 +134,10 @@ class WorkerRunner:
         # phase 2：执行（无数据库事务）
         try:
             result: ProcessorResult = processor.run(context)  # type: ignore[union-attr]
-        except Exception as exc:  # noqa: BLE001 - 统一转为失败处理
+        except NonRetryableError as exc:
+            self._persist_terminal_failure(session_factory, job_id, f"non_retryable: {exc}")
+            return RunOutcome(status="non_retryable", job_id=job_id, error=str(exc))
+        except Exception as exc:  # noqa: BLE001 - 可重试失败
             self._persist_failure(session_factory, job_id, f"{type(exc).__name__}: {exc}")
             return RunOutcome(status="failed", job_id=job_id, error=str(exc))
 
@@ -117,7 +150,7 @@ class WorkerRunner:
                 if result.next_episode_status is not None and job.episode_id:
                     episode = session.get(Episode, job.episode_id)
                     if episode is not None:
-                        transition_episode(session, episode, result.next_episode_status)
+                        self._advance_episode(session, episode, result.next_episode_status)
                 jobs.complete_job(session, job)
                 session.commit()
         except Exception as exc:  # noqa: BLE001
@@ -126,6 +159,17 @@ class WorkerRunner:
                 status="error", job_id=job_id, error=f"finalize_failed: {exc}"
             )
         return RunOutcome(status="succeeded", job_id=job_id)
+
+    @staticmethod
+    def _advance_episode(session: Session, episode: Episode, target: EpisodeStatus) -> None:
+        """按合法路径推进 Episode 至目标态（不跳过中间状态）。"""
+        path = transition_path(episode.status, target)
+        if path is None:
+            raise InvalidTransitionError(
+                f"无合法 Episode 转移路径 {episode.status} -> {target}"
+            )
+        for step in path:
+            transition_episode(session, episode, step)
 
     @staticmethod
     def _load_episode_snapshot(
@@ -137,6 +181,7 @@ class WorkerRunner:
             episode = session.get(Episode, episode_id)
             if episode is None:
                 return None
+            podcast = session.get(Podcast, episode.podcast_id)
             return EpisodeSnapshot(
                 id=episode.id,
                 podcast_id=episode.podcast_id,
@@ -144,12 +189,14 @@ class WorkerRunner:
                 audio_url=episode.audio_url,
                 status=episode.status,
                 title=episode.title,
+                allowed_for_processing=bool(podcast.allowed_for_processing) if podcast else False,
+                license_status=podcast.license_status if podcast else LICENSE_STATUS_UNKNOWN,
             )
 
     def _persist_failure(
         self, session_factory: SessionFactory, job_id: str, error: str
     ) -> None:
-        """在**独立事务**中持久化失败/重试状态（与执行阶段分离）。"""
+        """在**独立事务**中持久化可重试失败状态（与执行阶段分离）。"""
         with session_factory() as session:
             job = session.get(ProcessingJob, job_id)
             if job is None:
@@ -159,6 +206,30 @@ class WorkerRunner:
             except Exception:  # noqa: BLE001 - 失败记录写入失败则回滚，不误报完成
                 session.rollback()
                 return
+            session.commit()
+
+    def _persist_terminal_failure(
+        self, session_factory: SessionFactory, job_id: str, error: str
+    ) -> None:
+        """不可重试错误的**终态**：Job 直接 `FAILED`（**不消耗重试**），Episode 按状态机置 `FAILED`。"""
+        with session_factory() as session:
+            job = session.get(ProcessingJob, job_id)
+            if job is None:
+                return
+            # Job 合法性取自集中转移表 jobs.JOB_TRANSITIONS（不修改 jobs.py）
+            if JobStatus.FAILED not in jobs.JOB_TRANSITIONS.get(job.status, set()):
+                session.rollback()
+                return
+            job.status = JobStatus.FAILED
+            job.error = error
+            job.finished_at = _now()
+            if job.episode_id:
+                episode = session.get(Episode, job.episode_id)
+                if (
+                    episode is not None
+                    and EpisodeStatus.FAILED in EPISODE_TRANSITIONS.get(episode.status, set())
+                ):
+                    transition_episode(session, episode, EpisodeStatus.FAILED)
             session.commit()
 
 

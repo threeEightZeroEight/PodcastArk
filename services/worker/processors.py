@@ -14,6 +14,14 @@ from services.api.app.models.episode import EpisodeStatus
 from services.api.app.models.processing_job import JobType
 
 
+class NonRetryableError(Exception):
+    """不可重试错误（如未授权、缺少 `audio_url`）。
+
+    由 Processor 抛出后，Runner 将 Job 置为**终态 `FAILED`**（**不消耗**重试次数），
+    并按状态机将 Episode 置为 `FAILED`（仅当当前状态允许）。
+    """
+
+
 @dataclass(frozen=True, slots=True)
 class EpisodeSnapshot:
     """执行阶段的**只读** Episode 快照（脱离 ORM 会话，避免执行期持有事务）。"""
@@ -24,6 +32,8 @@ class EpisodeSnapshot:
     audio_url: Optional[str]
     status: EpisodeStatus
     title: Optional[str]
+    allowed_for_processing: bool = False
+    license_status: str = "unknown"
 
 
 @dataclass(frozen=True, slots=True)
