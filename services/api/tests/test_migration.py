@@ -48,3 +48,25 @@ def test_migration_creates_processing_jobs(tmp_path):
         "id", "episode_id", "job_type", "status",
         "retry_count", "error", "started_at", "finished_at",
     } <= cols
+
+def test_migration_creates_segments(tmp_path):
+    url = f"sqlite:///{tmp_path / 'seg.db'}"
+    _upgrade(url)
+    insp = inspect(create_engine(url))
+    assert "segments" in set(insp.get_table_names())
+    cols = {c["name"] for c in insp.get_columns("segments")}
+    assert {
+        "id", "episode_id", "start_ms", "end_ms", "text",
+        "language", "asr_confidence", "created_at",
+    } <= cols
+
+
+def test_migration_segments_downgrade(tmp_path):
+    url = f"sqlite:///{tmp_path / 'seg2.db'}"
+    cfg = Config()
+    cfg.set_main_option("script_location", str(ALEMBIC_DIR))
+    cfg.set_main_option("sqlalchemy.url", url)
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "0002_processing_jobs")
+    insp = inspect(create_engine(url))
+    assert "segments" not in set(insp.get_table_names())

@@ -1,7 +1,11 @@
 """AudioStore / LocalFilesystemAudioStore 测试（离线）。"""
 import pytest
 
-from services.worker.storage import LocalFilesystemAudioStore, audio_key
+from services.worker.storage import (
+    LocalFilesystemAudioStore,
+    MultipleAudioCandidatesError,
+    audio_key,
+)
 
 
 def test_audio_key_convention():
@@ -41,3 +45,20 @@ def test_save_cleans_temp_on_failure(tmp_path):
         store.save(key, bad_chunks())
     assert not (tmp_path / key).exists()
     assert not any(".part" in p.name for p in tmp_path.rglob("*"))
+
+def test_resolve_zero_one_multiple(tmp_path):
+    store = LocalFilesystemAudioStore(tmp_path)
+    assert store.resolve("pod", "ep1") is None  # 0 候选
+    store.save(audio_key("pod", "ep1", ".mp3"), [b"abc"])
+    assert store.resolve("pod", "ep1").endswith("original.mp3")  # 1 候选
+    store.save(audio_key("pod", "ep1", ".wav"), [b"x"])
+    with pytest.raises(MultipleAudioCandidatesError):  # 多候选 → 明确报错
+        store.resolve("pod", "ep1")
+
+
+def test_resolve_ignores_temp_files(tmp_path):
+    store = LocalFilesystemAudioStore(tmp_path)
+    store.save(audio_key("pod", "ep1", ".mp3"), [b"abc"])
+    (tmp_path / "audio/pod/ep1/original.mp3.part-deadbeef").write_bytes(b"tmp")
+    # `.part-` 被排除；仅 1 个有效候选 → 不报多候选
+    assert store.resolve("pod", "ep1").endswith("original.mp3")

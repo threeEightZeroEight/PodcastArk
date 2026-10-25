@@ -93,7 +93,10 @@ class DownloadProcessor:
         except Exception as exc:  # noqa: BLE001 - 统一归为可重试的存储错误
             raise DownloadError(f"存储失败：{exc}") from exc
 
-        return ProcessorResult(next_episode_status=EpisodeStatus.TRANSCRIBING)
+        return ProcessorResult(
+            next_episode_status=EpisodeStatus.TRANSCRIBING,
+            next_job_type=JobType.TRANSCRIBE,  # 链式：下载成功 → 创建转写任务（同一事务，见 Runner）
+        )
 
     def _download_chunks(self, url: str) -> Iterable[bytes]:
         headers = {"User-Agent": self.user_agent}

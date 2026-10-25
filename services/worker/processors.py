@@ -12,6 +12,7 @@ from typing import Dict, List, Optional, Protocol, runtime_checkable
 
 from services.api.app.models.episode import EpisodeStatus
 from services.api.app.models.processing_job import JobType
+from services.worker.transcriber import TranscriptResult
 
 
 class NonRetryableError(Exception):
@@ -52,6 +53,8 @@ class ProcessorResult:
     """
 
     next_episode_status: Optional[EpisodeStatus] = None
+    next_job_type: Optional[JobType] = None
+    transcript: Optional[TranscriptResult] = None
 
 
 @runtime_checkable

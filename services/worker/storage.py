@@ -12,7 +12,7 @@ import os
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Protocol, runtime_checkable
+from typing import Iterable, Optional, Protocol, runtime_checkable
 
 
 def audio_key(podcast_id: str, episode_id: str, ext: str) -> str:
@@ -29,6 +29,10 @@ class StoredRef:
     size_bytes: int
 
 
+class MultipleAudioCandidatesError(RuntimeError):
+    """同一 episode 目录下匹配到多个候选音频文件（**不做任意选择**）。"""
+
+
 @runtime_checkable
 class AudioStore(Protocol):
     def save(self, key: str, chunks: Iterable[bytes]) -> StoredRef:
@@ -43,6 +47,9 @@ class AudioStore(Protocol):
     def path_for(self, key: str) -> str:
         ...
 
+    def resolve(self, podcast_id: str, episode_id: str) -> Optional[str]:
+        ...
+
 
 class LocalFilesystemAudioStore:
     """本地文件系统实现（根目录可配置；测试使用临时目录）。"""
@@ -52,6 +59,31 @@ class LocalFilesystemAudioStore:
 
     def path_for(self, key: str) -> str:
         return str(self.root / key)
+
+    def resolve(self, podcast_id: str, episode_id: str) -> Optional[str]:
+        """定位某 Episode 已下载的音频文件。
+
+        - 目录不存在或无匹配 → 返回 `None`（明确的“缺失”结果）；
+        - 恰好 1 个候选 → 返回其路径；
+        - **多于 1 个候选 → 抛 `MultipleAudioCandidatesError`（绝不任意选择）**。
+        排除写入中的临时文件（名含 `.part-`）。
+        """
+        directory = self.root / "audio" / podcast_id / episode_id
+        if not directory.is_dir():
+            return None
+        candidates = sorted(
+            path
+            for path in directory.glob("original.*")
+            if path.is_file() and ".part-" not in path.name
+        )
+        if not candidates:
+            return None
+        if len(candidates) > 1:
+            raise MultipleAudioCandidatesError(
+                f"匹配到多个候选音频：{[p.name for p in candidates]} "
+                f"(podcast_id={podcast_id}, episode_id={episode_id})"
+            )
+        return str(candidates[0])
 
     def exists(self, key: str) -> bool:
         return (self.root / key).is_file()

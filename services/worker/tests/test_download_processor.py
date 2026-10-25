@@ -198,8 +198,11 @@ def test_runner_success_multi_step_transition(tmp_path):
     outcome = WorkerRunner(registry).run_once(sf)
     assert outcome.status == "succeeded"
     with sf() as s:
-        job = s.execute(select(ProcessingJob)).scalars().one()
-        assert job.status == JobStatus.SUCCESS and job.finished_at is not None
+        jobs_ = s.execute(select(ProcessingJob)).scalars().all()
+        download_job = next(j for j in jobs_ if j.job_type == JobType.DOWNLOAD)
+        assert download_job.status == JobStatus.SUCCESS and download_job.finished_at is not None
+        # 链式：下载成功 → 同一事务创建 TRANSCRIBE 任务
+        assert any(j.job_type == JobType.TRANSCRIBE for j in jobs_)
         # QUEUED → DOWNLOADING → TRANSCRIBING（不跳过中间状态）
         assert s.get(Episode, "ep1").status == EpisodeStatus.TRANSCRIBING
     assert store.exists(audio_key("pod", "ep1", ".mp3"))

@@ -31,6 +31,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from services.api.app.db import jobs
+from services.api.app.db.segments import replace_episode_segments
 from services.api.app.db.state_machine import (
     EPISODE_TRANSITIONS,
     InvalidTransitionError,
@@ -141,17 +142,32 @@ class WorkerRunner:
             self._persist_failure(session_factory, job_id, f"{type(exc).__name__}: {exc}")
             return RunOutcome(status="failed", job_id=job_id, error=str(exc))
 
-        # phase 3：成功收尾（独立事务）
+        # phase 3：成功收尾（**单一事务**：结果持久化 + 状态推进 + Job 完成 + 链式建任务，整体原子）
         try:
             with session_factory() as session:
                 job = session.get(ProcessingJob, job_id)
                 if job is None:
                     return RunOutcome(status="error", job_id=job_id, error="job 不存在")
+                # 1) 持久化转写结果（幂等覆盖；与后续步骤同一事务，任何失败整体回滚）
+                if result.transcript is not None and job.episode_id:
+                    replace_episode_segments(
+                        session,
+                        episode_id=job.episode_id,
+                        segments=result.transcript.segments,
+                        language=result.transcript.language,
+                    )
+                # 2) Episode 合法状态推进
                 if result.next_episode_status is not None and job.episode_id:
                     episode = session.get(Episode, job.episode_id)
                     if episode is not None:
                         self._advance_episode(session, episode, result.next_episode_status)
+                # 3) 完成当前 Job
                 jobs.complete_job(session, job)
+                # 4) 链式创建下一任务（下载成功 → 创建 TRANSCRIBE，同一事务提交）
+                if result.next_job_type is not None:
+                    jobs.create_job(
+                        session, episode_id=job.episode_id, job_type=result.next_job_type
+                    )
                 session.commit()
         except Exception as exc:  # noqa: BLE001
             # 处理器已成功但最终提交失败：承认可能重复执行，交由僵尸回收重试（Processor 必须幂等）
