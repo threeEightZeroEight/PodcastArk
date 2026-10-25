@@ -2,6 +2,7 @@
 
 字段对齐规格书 §2.1 `episodes` 表 + 实现文档 §4.1 增量列
 （`metadata_indexed_at` / `full_indexed_at`）。
+另含 OP-011 Analyzer 落库的 `summary`（episodic 摘要；`summary_ref` 事件指向它）。
 
 唯一性（约束 #1 核对结论）：RSS/Atom 的 `guid` 语义为**单个 feed 内唯一**，
 跨播客可能重复；故采用 **(podcast_id, guid) 复合唯一约束**，而非规格书 §2.1
@@ -68,5 +69,6 @@ class Episode(Base):
     )
     metadata_indexed_at: Mapped[datetime | None] = mapped_column(DateTime)
     full_indexed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    summary: Mapped[str | None] = mapped_column(Text)
 
     podcast: Mapped["Podcast"] = relationship(back_populates="episodes")
