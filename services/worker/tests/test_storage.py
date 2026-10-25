@@ -1,4 +1,6 @@
 """AudioStore / LocalFilesystemAudioStore 测试（离线）。"""
+from pathlib import Path
+
 import pytest
 
 from services.worker.storage import (
@@ -19,7 +21,7 @@ def test_save_exists_delete(tmp_path):
     ref = store.save(key, [b"abc", b"de"])
     assert ref.key == key and ref.size_bytes == 5
     assert store.exists(key)
-    assert store.path_for(key).endswith(key)
+    assert Path(store.path_for(key)) == tmp_path / key
     store.delete(key)
     assert not store.exists(key)
 
