@@ -108,6 +108,20 @@ def claim_next_job(
     return job
 
 
+def claim_job_by_id(session: Session, job_id: str) -> Optional[ProcessingJob]:
+    """按**指定 job id** 领取（仅 `PENDING`/`RETRYING` → `RUNNING`）；否则返回 None。
+
+    用于**精确隔离**验证：只处理指定任务，绝不领取其他任务。
+    """
+    job = session.get(ProcessingJob, job_id)
+    if job is None or job.status not in (JobStatus.PENDING, JobStatus.RETRYING):
+        return None
+    _set_status(job, JobStatus.RUNNING)
+    job.started_at = _now()
+    session.flush()
+    return job
+
+
 def complete_job(session: Session, job: ProcessingJob) -> ProcessingJob:
     """标记任务成功（`RUNNING → SUCCESS`）。"""
     _set_status(job, JobStatus.SUCCESS)

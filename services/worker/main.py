@@ -151,20 +151,22 @@ def _build_indexer(env: Optional[Dict[str, str]] = None):
 def build_default_registry(
     *,
     store: LocalFilesystemAudioStore,
-    publisher: EventPublisher,
+    publisher: Optional[EventPublisher] = None,
     transcriber=None,
     analyzer=None,
     indexer=None,
 ) -> ProcessorRegistry:
-    """生产默认注册集：**`DOWNLOAD` + `PUBLISH_EVENT`**。
+    """生产默认注册集：**`DOWNLOAD`**（+ 提供 `publisher` 时 **`PUBLISH_EVENT`**）。
 
+    `publisher=None` → **不注册** `PUBLISH_EVENT`（Kafka 未启用时，事件任务保持 PENDING，不伪装成功）。
     `TRANSCRIBE` 仅在显式传入真实 `transcriber` 时注册（默认不注册）。
     `ANALYZE` 仅在显式传入 `analyzer` 时注册（默认不注册，需 `ANALYZE_ENABLED`）。
     `INDEX` 仅在显式传入 `indexer` 时注册（默认不注册，需 `INDEX_ENABLED`）。
     """
     registry = ProcessorRegistry()
     registry.register(DownloadProcessor(store))
-    registry.register(PublishEventProcessor(publisher))
+    if publisher is not None:
+        registry.register(PublishEventProcessor(publisher))
     if transcriber is not None:
         from services.worker.transcribe_processor import TranscribeProcessor
 

@@ -44,6 +44,15 @@ class RuntimeConfig:
             except ValueError as exc:
                 raise ValueError(f"环境变量 {name} 必须是数字：{raw!r}") from exc
 
+        def _int(name: str, default: int) -> int:
+            raw = source.get(name)
+            if raw is None or raw == "":
+                return default
+            try:
+                return int(raw)
+            except ValueError as exc:
+                raise ValueError(f"环境变量 {name} 必须是整数：{raw!r}") from exc
+
         return cls(
             idle_interval_seconds=_num("WORKER_IDLE_INTERVAL_SEC", cls.idle_interval_seconds),
             stale_scan_interval_seconds=_num(
@@ -51,6 +60,7 @@ class RuntimeConfig:
             ),
             staleness_seconds=_num("WORKER_STALENESS_SEC", cls.staleness_seconds),
             collect_interval_seconds=_num("COLLECTOR_INTERVAL_SEC", cls.collect_interval_seconds),
+            max_retries=_int("WORKER_MAX_RETRIES", cls.max_retries),
         )
 
 

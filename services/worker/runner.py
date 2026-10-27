@@ -22,6 +22,7 @@ at-least-once：claim 后崩溃的 Job 停在 `RUNNING`，由 `requeue_stale_job
 """
 from __future__ import annotations
 
+import logging
 import struct
 from collections import deque
 from dataclasses import dataclass
@@ -71,6 +72,8 @@ from services.worker.processors import (
 from services.worker.search_index import SEGMENT_INDEX_ALIAS
 
 SessionFactory = Callable[[], Session]
+
+logger = logging.getLogger("podcastark.worker.runner")
 
 # 僵尸回收标记（用于 error 字段，不新增数据库字段）。
 _STALE_ERROR = "stale_running_job_requeued"
@@ -125,6 +128,7 @@ class WorkerRunner:
         session_factory: SessionFactory,
         *,
         job_types: Optional[Iterable[JobType]] = None,
+        only_job_id: Optional[str] = None,
     ) -> RunOutcome:
         # 仅领取“已注册处理器”的任务类型；未注册类型不被领取（其任务保持 PENDING）。
         candidate_types = [
@@ -142,10 +146,16 @@ class WorkerRunner:
         # phase 1：领取并提交（RUNNING 落库）
         with session_factory() as session:
             claimed: Optional[ProcessingJob] = None
-            for job_type in candidate_types:
-                claimed = jobs.claim_next_job(session, job_type=job_type)
-                if claimed is not None:
-                    break
+            if only_job_id is not None:
+                # 精确隔离：仅领取指定 job（且其类型必须已注册），绝不领取其他任务
+                candidate = jobs.claim_job_by_id(session, only_job_id)
+                if candidate is not None and candidate.job_type in candidate_types:
+                    claimed = candidate
+            else:
+                for job_type in candidate_types:
+                    claimed = jobs.claim_next_job(session, job_type=job_type)
+                    if claimed is not None:
+                        break
             if claimed is None:
                 return RunOutcome(status="no_task")
             job_id = claimed.id
@@ -154,6 +164,10 @@ class WorkerRunner:
             event_type = claimed.event_type
             event_ref = claimed.event_ref
             session.commit()
+
+        logger.info(
+            "job=%s type=%s episode_id=%s status=CLAIMED", job_id, claimed_type.value, episode_id
+        )
 
         # 读取执行上下文（只读快照，含授权字段/事件元数据），随后关闭会话 —— 执行阶段不持有事务
         source_job = (
