@@ -143,5 +143,8 @@ def test_write_failure_does_not_switch_alias():
 
 
 def test_main_raises_before_real_integration():
-    with pytest.raises(common.SparkUnavailableError):
+    # 测试本意：真实 Spark/ES 集成未实现 ⇒ `main` 必须抛异常、不得假装成功。
+    # - 无 Java：SparkUnavailableError（环境不可用）
+    # - 有 Java：进入实现后因集成未实现 → NotImplementedError
+    with pytest.raises((common.SparkUnavailableError, NotImplementedError)):
         index_builder.main(["--input", "in", "--output", "out", "--run-id", "run_001"])

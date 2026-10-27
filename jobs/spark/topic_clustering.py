@@ -247,25 +247,26 @@ def prepare_features(spark, dataframe, *, dim: int = EMBEDDING_DIM, seed: int = 
 
     无效（缺失/长度错/非有限/全零）向量被**剔除并计数**，绝不当作零向量。
     """
-    from pyspark.ml.feature import Normalizer, VectorAssembler
-
+    from pyspark.ml.feature import Normalizer
+    from pyspark.ml.linalg import Vectors, VectorUDT
     from pyspark.sql import functions as F
-    from pyspark.sql.types import ArrayType, FloatType
 
     def _decode(blob):
         values, _reason = decode_and_validate(blob, dim)
-        return values
+        if values is None:
+            return None
+        return Vectors.dense(values)
 
-    decode_udf = F.udf(_decode, ArrayType(FloatType()))
+    # 直接产出 MLlib 向量列（VectorUDT），避免 VectorAssembler 不接受 array<float>
+    decode_udf = F.udf(_decode, VectorUDT())
     decoded = dataframe.withColumn("vector", decode_udf(F.col("embedding")))
     total = decoded.count()
     valid = decoded.filter(F.col("vector").isNotNull())
     valid_count = valid.count()
     skipped = total - valid_count
 
-    assembler = VectorAssembler(inputCols=["vector"], outputCol="features_raw")
-    normalized = Normalizer(p=2.0, inputCol="features_raw", outputCol="features")
-    features = normalized.transform(assembler.transform(valid))
+    normalized = Normalizer(p=2.0, inputCol="vector", outputCol="features")
+    features = normalized.transform(valid)
     return features, valid_count, skipped
 
 
