@@ -112,22 +112,24 @@ def _build_analyzer(env: Optional[Dict[str, str]] = None):
     """
     source = env if env is not None else os.environ
     if not _env_flag(source, "ANALYZE_ENABLED", False):
-        logger.info("ANALYZE_ENABLED 未开启：不注册 ANALYZE、不构建 Fake Providers")
+        logger.info("ANALYZE_ENABLED 未开启：不注册 ANALYZE、不构建 Provider")
         return None
 
     from services.worker.analyze_processor import AnalyzerProcessor
-    from services.worker.analyzers import (
-        FakeClaimExtractor,
-        FakeEmbeddingProvider,
-        FakeSummaryProvider,
-        FakeTopicProvider,
+    from services.worker.rule_analyzers import (
+        RuleClaimExtractor,
+        RuleEmbeddingProvider,
+        RuleSummaryProvider,
+        RuleTopicProvider,
     )
 
+    # 生产路径使用**真实规则式实现**（非 Fake）：特征哈希词袋向量 + 规则 claims + 抽取式摘要。
+    # 能力边界：非语义 embedding/LLM（详见 rule_analyzers 文档）。
     return AnalyzerProcessor(
-        FakeEmbeddingProvider(),
-        FakeTopicProvider(),
-        FakeClaimExtractor(),
-        FakeSummaryProvider(),
+        RuleEmbeddingProvider(),
+        RuleTopicProvider(),
+        RuleClaimExtractor(),
+        RuleSummaryProvider(),
     )
 
 
