@@ -12,6 +12,7 @@ dependencies = [
     "pymysql>=1.1",
     "faster-whisper>=1.2.1",
     "pyspark>=4.2.0",
+    "av>=11,<19",
 ]
 
 [dependency-groups]
