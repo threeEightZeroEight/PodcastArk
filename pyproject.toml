@@ -13,6 +13,9 @@ dependencies = [
     "faster-whisper>=1.2.1",
     "pyspark>=4.2.0",
     "av>=11,<19",
+    "elasticsearch>=9.5.1",
+    "fastapi>=0.162.0",
+    "uvicorn>=0.54.0",
 ]
 
 [dependency-groups]
