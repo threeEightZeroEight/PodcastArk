@@ -112,3 +112,75 @@ def test_search_es_url_missing_503(monkeypatch):
     resp = TestClient(api_main.app).get("/search", params={"q": "python", "mode": "keyword"})
     assert resp.status_code == 503
     assert "ES_URL" in resp.json()["detail"]
+
+class _StubSearchClient:
+    """按调用顺序返回预置 ES 响应（keyword/semantic 各一次）。"""
+
+    def __init__(self, responses):
+        self._responses = list(responses)
+        self.calls = []
+
+    def search(self, index, params):
+        self.calls.append((index, params))
+        return self._responses[len(self.calls) - 1]
+
+
+class _FakeQueryEmbedder:
+    def embed_queries(self, texts):
+        return [[0.0] * 1024 for _ in texts]
+
+
+def _es_resp(pairs):
+    return {
+        "took": 2,
+        "hits": {
+            "total": {"value": len(pairs)},
+            "hits": [
+                {
+                    "_id": sid,
+                    "_score": score,
+                    "_source": {
+                        "segment_id": sid,
+                        "episode_id": "ep1",
+                        "text": f"t-{sid}",
+                        "start_ms": 0,
+                        "topics": [],
+                        "topic_ids": [],
+                    },
+                }
+                for sid, score in pairs
+            ],
+        },
+    }
+
+
+def test_search_semantic_returns_vector_scores(monkeypatch):
+    client = _StubSearchClient([_es_resp([("b", 0.91), ("a", 0.5)])])
+    monkeypatch.setattr(api_main, "_open_search_client", lambda: client)
+    monkeypatch.setattr(api_main, "_open_query_embedder", lambda: _FakeQueryEmbedder())
+    body = TestClient(api_main.app).get(
+        "/search", params={"q": "threads", "mode": "semantic"}
+    ).json()
+    assert body["mode"] == "semantic" and body["total"] == 2
+    assert body["items"][0]["segment_id"] == "b"
+    assert body["items"][0]["scores"] == {"bm25": None, "vector": 0.91, "rrf": None}
+    assert "knn" in client.calls[0][1]
+
+
+def test_search_hybrid_rrf_fuses(monkeypatch):
+    client = _StubSearchClient(
+        [
+            _es_resp([("a", 3.0)]),
+            _es_resp([("b", 0.9), ("a", 0.5)]),
+        ]
+    )
+    monkeypatch.setattr(api_main, "_open_search_client", lambda: client)
+    monkeypatch.setattr(api_main, "_open_query_embedder", lambda: _FakeQueryEmbedder())
+    body = TestClient(api_main.app).get(
+        "/search", params={"q": "threads", "mode": "hybrid"}
+    ).json()
+    assert body["mode"] == "hybrid" and body["total"] == 2
+    assert [i["segment_id"] for i in body["items"]] == ["a", "b"]
+    top = body["items"][0]
+    assert top["scores"]["bm25"] == 3.0 and top["scores"]["vector"] == 0.5
+    assert top["scores"]["rrf"] is not None

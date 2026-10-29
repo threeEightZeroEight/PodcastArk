@@ -107,8 +107,8 @@ def _build_transcriber(env: Optional[Dict[str, str]] = None):
 def _build_analyzer(env: Optional[Dict[str, str]] = None):
     """按 `ANALYZE_ENABLED` 决定是否注册 Analyzer Processor。默认关闭。
 
-    启用时使用**离线 Fake Providers**（不做真实 embedding/LLM，仅打通流程）；
-    未启用 → 返回 `None`（不注册 ANALYZE、不构建任何 Provider）。
+    启用时按 `EMBEDDING_PROVIDER` 选择向量：默认 `RuleEmbeddingProvider`（规则式词袋向量，非语义模型）；
+    `bge-m3` → 真实 BGE-M3 语义向量（需可选依赖组 embedding）。未启用 → 返回 `None`。
     """
     source = env if env is not None else os.environ
     if not _env_flag(source, "ANALYZE_ENABLED", False):
@@ -123,10 +123,23 @@ def _build_analyzer(env: Optional[Dict[str, str]] = None):
         RuleTopicProvider,
     )
 
-    # 生产路径使用**真实规则式实现**（非 Fake）：特征哈希词袋向量 + 规则 claims + 抽取式摘要。
-    # 能力边界：非语义 embedding/LLM（详见 rule_analyzers 文档）。
+    provider_name = (source.get("EMBEDDING_PROVIDER") or "").strip().lower()
+    if provider_name in ("bge-m3", "bge_m3", "bge"):
+        # 真实语义向量（BGE-M3）；与规则式词袋向量属**不同语义空间**，切换须重嵌入并重建索引。
+        from services.worker.bge_embedder import BgeM3EmbeddingProvider
+
+        embedder = BgeM3EmbeddingProvider(
+            model_name=(source.get("EMBEDDING_MODEL") or "BAAI/bge-m3").strip(),
+            dim=int(source.get("EMBEDDING_DIM") or 1024),
+            device=(source.get("EMBEDDING_DEVICE") or "auto").strip(),
+            cache_dir=(source.get("EMBEDDING_CACHE_DIR") or "data/models/embeddings").strip(),
+        )
+    else:
+        # 默认：真实规则式词袋向量（非语义模型；能力边界详见 rule_analyzers 文档）。
+        embedder = RuleEmbeddingProvider()
+
     return AnalyzerProcessor(
-        RuleEmbeddingProvider(),
+        embedder,
         RuleTopicProvider(),
         RuleClaimExtractor(),
         RuleSummaryProvider(),

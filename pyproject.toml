@@ -18,6 +18,12 @@ dependencies = [
     "uvicorn>=0.54.0",
 ]
 
+[project.optional-dependencies]
+embedding = [
+    "sentence-transformers>=3.0",
+    "sentencepiece>=0.2.0",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.0",

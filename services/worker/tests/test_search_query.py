@@ -1,9 +1,13 @@
 """检索查询构造与响应解析测试（纯离线）。"""
 from services.worker.search_query import (
+    HYBRID_REASON,
     KEYWORD_REASON,
+    SEMANTIC_REASON,
+    build_knn_search_params,
     build_segment_search_params,
     jump_url,
     parse_search_response,
+    rrf_fuse,
 )
 
 
@@ -95,3 +99,46 @@ def test_parse_search_response_handles_missing_highlight_and_int_total():
     assert hit["episode_id"] == ""
     assert hit["jump_url"] == "/episode/?t=0"
     assert hit["topics"] == []
+
+
+def test_build_knn_params_field_and_filter():
+    params = build_knn_search_params([0.1, 0.2], size=5, podcast_id="pod1")
+    knn = params["knn"]
+    assert knn["field"] == "text_vector"
+    assert knn["k"] == 5 and knn["num_candidates"] >= 100
+    assert {"term": {"podcast_id": "pod1"}} in knn["filter"]
+    assert params["size"] == 5
+
+
+def test_parse_semantic_scores_vector():
+    response = {
+        "hits": {
+            "total": {"value": 1},
+            "hits": [
+                {"_id": "s1", "_score": 0.91, "_source": {"segment_id": "s1", "episode_id": "ep1", "text": "t", "start_ms": 0}}
+            ],
+        }
+    }
+    parsed = parse_search_response(response, mode="semantic")
+    assert parsed["items"][0]["scores"] == {"bm25": None, "vector": 0.91, "rrf": None}
+    assert parsed["items"][0]["reason"] == SEMANTIC_REASON
+
+
+def _item(sid, *, bm25=None, vector=None):
+    return {
+        "segment_id": sid,
+        "scores": {"bm25": bm25, "vector": vector, "rrf": None},
+        "reason": "x",
+        "highlight": "h",
+    }
+
+
+def test_rrf_fuse_merges_and_ranks():
+    kw = [_item("b", bm25=2.0), _item("a", bm25=3.0)]
+    sm = [_item("b", vector=0.9), _item("c", vector=0.8)]
+    fused = rrf_fuse(kw, sm)
+    assert {i["segment_id"] for i in fused} == {"a", "b", "c"}
+    assert fused[0]["segment_id"] == "b"  # b 在两路均 rank0，RRF 最高
+    b = next(i for i in fused if i["segment_id"] == "b")
+    assert b["scores"]["bm25"] == 2.0 and b["scores"]["vector"] == 0.9
+    assert b["scores"]["rrf"] > 0 and b["reason"] == HYBRID_REASON

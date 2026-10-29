@@ -3,10 +3,11 @@
 - 复用 `session_factory_from_env`（进程级 `DATABASE_URL`）；只读 `SELECT`。
 - 端点：`/health`（迁移版本）、`/episodes`（列表，可按 `podcast_id` 过滤）、
   `/episodes/{episode_id}/segments`（含当前有效 release 的 topic_ids）、
-  `/search`（ES `segment_index` 别名，**仅 keyword/BM25**）。
+  `/search`（ES `segment_index` 别名）：`keyword`（BM25）、`semantic`（BGE-M3 + knn）、
+  `hybrid`（keyword + semantic 的 RRF 融合）。
 - **只读**：无写操作。
-- 检索能力边界：`mode=semantic|hybrid` 需要真实 embedding provider（查询向量），
-  当前仅有规则式词袋向量，故显式返回 501，不冒充语义检索。
+- 检索能力边界：`semantic|hybrid` 需**真实** embedding provider（`EMBEDDING_PROVIDER=bge-m3`）
+  且索引内 `text_vector` 为同模型语义向量；未配置 → 501，不冒充。
 """
 from __future__ import annotations
 
@@ -17,8 +18,14 @@ from fastapi import FastAPI, HTTPException, Query
 from sqlalchemy import bindparam, text
 
 from services.api.app.db.session import session_factory_from_env
+from services.worker.analyzers import AnalyzerError
 from services.worker.search_index import SEGMENT_INDEX_ALIAS, SearchIndexError
-from services.worker.search_query import build_segment_search_params, parse_search_response
+from services.worker.search_query import (
+    build_knn_search_params,
+    build_segment_search_params,
+    parse_search_response,
+    rrf_fuse,
+)
 
 app = FastAPI(title="PodcastArk API (minimal, read-only)")
 
@@ -35,6 +42,33 @@ def _open_search_client():
     from services.worker.elasticsearch_index import ElasticsearchIndexClient
 
     return ElasticsearchIndexClient(url)
+
+
+_QUERY_EMBEDDER = None
+
+
+def _open_query_embedder():
+    """按 `EMBEDDING_PROVIDER` 构造查询向量 provider（进程级缓存）；未配置 → 501。"""
+    global _QUERY_EMBEDDER
+    if _QUERY_EMBEDDER is not None:
+        return _QUERY_EMBEDDER
+    provider = (os.environ.get("EMBEDDING_PROVIDER") or "").strip().lower()
+    if provider not in ("bge-m3", "bge_m3", "bge"):
+        raise HTTPException(
+            status_code=501,
+            detail=(
+                "semantic/hybrid 需要真实 embedding provider；"
+                "当前未配置（需 EMBEDDING_PROVIDER=bge-m3）。不冒充语义检索。"
+            ),
+        )
+    from services.worker.bge_embedder import BgeM3EmbeddingProvider
+
+    _QUERY_EMBEDDER = BgeM3EmbeddingProvider(
+        model_name=(os.environ.get("EMBEDDING_MODEL") or "BAAI/bge-m3").strip(),
+        device=(os.environ.get("EMBEDDING_DEVICE") or "auto").strip(),
+        cache_dir=(os.environ.get("EMBEDDING_CACHE_DIR") or "data/models/embeddings").strip(),
+    )
+    return _QUERY_EMBEDDER
 
 
 @app.get("/health")
@@ -126,45 +160,71 @@ def search(
     date_to: Optional[str] = None,
     page: int = 1,
 ) -> Dict:
-    """片段检索（**仅 keyword/BM25**；详见模块 docstring 的能力边界）。"""
+    """片段检索：keyword（BM25）/ semantic（BGE-M3+knn）/ hybrid（RRF 融合）。"""
     query = (q or "").strip()
     if not query:
         raise HTTPException(status_code=422, detail="q 不能为空")
     effective = mode or "keyword"
-    if effective in ("semantic", "hybrid"):
-        raise HTTPException(
-            status_code=501,
-            detail=(
-                f"mode={effective} 需要真实 embedding provider 生成查询向量；"
-                "当前仅有规则式词袋向量（非语义模型），故不实现、不冒充语义检索。"
-                "请使用 mode=keyword。"
-            ),
-        )
     size = max(1, min(top_k, 100))
     page = max(1, page)
     client = _open_search_client()
+    filters = dict(
+        podcast_id=podcast_id, topic_ids=topic_ids, date_from=date_from, date_to=date_to
+    )
+    candidate = size * page
     try:
-        params = build_segment_search_params(
-            query,
-            size=size,
-            page=page,
-            podcast_id=podcast_id,
-            topic_ids=topic_ids,
-            date_from=date_from,
-            date_to=date_to,
-        )
-        response = client.search(SEGMENT_INDEX_ALIAS, params)
+        if effective == "keyword":
+            resp = client.search(
+                SEGMENT_INDEX_ALIAS,
+                build_segment_search_params(query, size=size, page=page, **filters),
+            )
+            parsed = parse_search_response(resp, mode="keyword")
+            items = parsed["items"]
+            total = parsed["total"]
+            took = parsed["took_ms"]
+        else:
+            vector = _open_query_embedder().embed_queries([query])[0]
+            if effective == "semantic":
+                parsed = parse_search_response(
+                    client.search(
+                        SEGMENT_INDEX_ALIAS,
+                        build_knn_search_params(vector, size=candidate, **filters),
+                    ),
+                    mode="semantic",
+                )
+                total = parsed["total"]
+                items = parsed["items"][(page - 1) * size : page * size]
+                took = parsed["took_ms"]
+            else:  # hybrid：keyword 与 semantic 各取候选，应用侧 RRF 融合
+                kw = parse_search_response(
+                    client.search(
+                        SEGMENT_INDEX_ALIAS,
+                        build_segment_search_params(query, size=candidate, page=1, **filters),
+                    ),
+                    mode="keyword",
+                )
+                sm = parse_search_response(
+                    client.search(
+                        SEGMENT_INDEX_ALIAS,
+                        build_knn_search_params(vector, size=candidate, **filters),
+                    ),
+                    mode="semantic",
+                )
+                fused = rrf_fuse(kw["items"], sm["items"])
+                total = len(fused)
+                items = fused[(page - 1) * size : page * size]
+                took = kw["took_ms"] + sm["took_ms"]
     except SearchIndexError as exc:
         raise HTTPException(status_code=503, detail=f"检索后端不可用：{exc}") from exc
-    parsed = parse_search_response(response)
-    total = parsed["total"]
+    except AnalyzerError as exc:
+        raise HTTPException(status_code=503, detail=f"embedding 不可用：{exc}") from exc
     return {
         "query": query,
-        "mode": "keyword",
-        "took_ms": parsed["took_ms"],
+        "mode": effective,
+        "took_ms": took,
         "total": total,
         "page": page,
         "page_size": size,
         "has_next": page * size < total,
-        "items": parsed["items"],
+        "items": items,
     }

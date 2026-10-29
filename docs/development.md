@@ -83,17 +83,30 @@ curl http://127.0.0.1:8000/health
 curl "http://127.0.0.1:8000/episodes?podcast_id=<feed_id>&limit=5"
 curl "http://127.0.0.1:8000/episodes/<episode_id>/segments"
 curl "http://127.0.0.1:8000/search?q=python&mode=keyword&top_k=10&page=1"
+curl "http://127.0.0.1:8000/search?q=threads&mode=semantic"   # 需 EMBEDDING_PROVIDER=bge-m3
+curl "http://127.0.0.1:8000/search?q=threads&mode=hybrid"
 ```
 
-### 检索能力边界（`/search`）
+### 检索能力（`/search`）
 
-- **已实现**：`mode=keyword`（ES `segment_index` 别名，`multi_match` + IK 分词 / BM25），
-  返回契约 `SearchResponse`/`SearchHit`（含 `highlight`、`jump_url`、`scores.bm25`、`topics`）。
+| mode | 实现 | 依赖 |
+|---|---|---|
+| `keyword` | ES `segment_index`：`multi_match` + IK 分词 / BM25 | `ES_URL`（默认模式） |
+| `semantic` | BGE-M3 查询向量 → ES `knn`（`text_vector`，cosine） | `EMBEDDING_PROVIDER=bge-m3` + 索引为真实语义向量 |
+| `hybrid` | keyword + semantic 候选，应用侧 **RRF** 融合（`scores.rrf`） | 同上 |
+
+- 返回契约 `SearchResponse`/`SearchHit`（`highlight`/`jump_url`/`scores.{bm25,vector,rrf}`/`topics`）；
   支持 `podcast_id`/`topic_ids`/`date_from`/`date_to` 过滤与分页。
-  未显式传 `mode` 时按 `keyword` 执行，响应 `mode` 字段如实返回 `keyword`。
-- **未实现（显式拒绝，不冒充）**：`mode=semantic|hybrid` 需要**真实 embedding provider** 生成
-  查询向量；当前仅有规则式词袋向量（`RuleEmbeddingProvider`，非语义模型），故返回 **HTTP 501**。
-- 依赖 `ES_URL`；未配置时返回 **503**。ES 不可用/查询失败返回 **503**。
+- **语义向量空间约束**：`text_vector` 必须与查询向量**同模型**（`vector_embeddings.model`）。
+  规则式词袋向量（`rule-hash-1024`）与 BGE-M3 **不可混比**；切换须重嵌入并重建索引：
+  `python scripts/reembed_episode.py --episode <id> --device cuda`（原子新建 vN 索引后切换，旧索引保留）。
+- 未配置 `EMBEDDING_PROVIDER` 时 `semantic`/`hybrid` 返回 **501**（不冒充）；`ES_URL` 缺失/ES 失败 **503**。
+
+### 真实 embedding（BGE-M3，可选）
+
+- 安装：`uv sync --extra embedding`（`sentence-transformers` + `sentencepiece`）；模型缓存 `data/models/embeddings`（不入库）。
+- 设备：`EMBEDDING_DEVICE=auto|cuda|cpu`。CUDA 需 GPU 版 torch（本机已验证 `torch==2.14.1+cu126`，RTX 4060，推理设备 `cuda:0`）。
+  ⚠️ CUDA torch 与 lock 中的 CPU 版不一致时避免 `uv sync` 覆盖；本地运行用 `.venv/Scripts/python.exe` 或 `uv run --no-sync`。
 
 ## 6. 端到端验收（只读、可重复）
 
@@ -124,6 +137,8 @@ RESULT=ALL_PASS
 | ES 集群 `yellow` | 单节点副本未分配 | `PUT /_settings {"index":{"number_of_replicas":0}}` |
 | Spark 报 `HADOOP_HOME ... unset` | Windows 缺 winutils | 使用 SQLAlchemy 桥接数据管道，或部署 winutils / 在 Linux 运行 |
 | 下载被拒 `目标解析到非公网地址` | 本机代理 fake-IP（如 198.18.0.0/15） | 设置 `DOWNLOAD_ALLOW_NON_PUBLIC_HOSTS=1`（仅开发环境） |
+| `/search mode=semantic|hybrid` 返回 501 | 未配置真实 embedding provider | 设 `EMBEDDING_PROVIDER=bge-m3`（并重嵌入索引） |
+| BGE-M3 加载失败 / `维度不符` | 模型缓存不完整或缺 `sentencepiece` | 补齐 `data/models/embeddings` + `uv sync --extra embedding` |
 | `curl` 中文 JSON 报 `Invalid UTF-8` | 终端编码非 UTF-8 | 用 Python 客户端或 UTF-8 文件发送 |
 
 ## 8. Elasticsearch 9.5.1 + IK 插件（中文搜索）

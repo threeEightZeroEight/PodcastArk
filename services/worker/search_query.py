@@ -1,22 +1,29 @@
 """片段检索的查询构造与响应解析（OP-013 检索）。
 
-能力边界（**如实说明，禁止冒充**）：
-- 本模块只实现 `keyword` 检索（ES `multi_match` + IK 分词，BM25 打分）。
-- `semantic`/`hybrid` 需要**真实 embedding provider** 生成查询向量；当前仅有规则式
-  词袋向量（`RuleEmbeddingProvider`，非语义模型），故**不在此实现、不冒充**，
-  由 API 层显式拒绝（HTTP 501）。
-- 字段名严格对齐 `services.worker.search_index.SEGMENT_INDEX_MAPPINGS`；只读取
-  `segment_index` 别名，不新增业务字段。
+三种模式：
+- `keyword`：ES `multi_match` + IK 分词（BM25）——**已实现且默认**。
+- `semantic`：BGE-M3 查询向量 → ES `knn`（`text_vector`，cosine）——**需真实 embedding provider**。
+- `hybrid`：keyword 与 semantic 各取候选，用 **RRF（Reciprocal Rank Fusion）** 在应用侧融合。
+
+能力边界（如实说明，禁止冒充）：
+- semantic/hybrid 依赖**真实**语义向量；索引内 `text_vector` 必须与查询向量**同模型同语义空间**
+  （`vector_embeddings.model` 记录来源）。规则式词袋向量**不得**用于此处，也不得与 BGE-M3 混比。
+- 字段名严格对齐 `services.worker.search_index.SEGMENT_INDEX_MAPPINGS`；只读取 `segment_index` 别名。
 - 输出结构对齐 `packages/contracts/openapi.yaml` 的 `SearchHit`。
 """
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 # 检索字段与权重：text 为主（^3），标题辅助。字段名来自 SEGMENT_INDEX_MAPPINGS。
 SEGMENT_SEARCH_FIELDS: List[str] = ["text^3", "episode_title", "podcast_title"]
+SEMANTIC_VECTOR_FIELD = "text_vector"
 
 KEYWORD_REASON = "BM25 关键词命中（IK 分词）"
+SEMANTIC_REASON = "BGE-M3 语义召回（cosine）"
+HYBRID_REASON = "BM25 + BGE-M3 语义 RRF 融合"
+
+RRF_K = 60
 
 _PRE_TAG = "<em>"
 _POST_TAG = "</em>"
@@ -25,6 +32,36 @@ _POST_TAG = "</em>"
 def jump_url(episode_id: str, start_ms: int) -> str:
     """契约统一格式：`/episode/{episode_id}?t={floor(start_ms/1000)}`。"""
     return f"/episode/{episode_id}?t={int(start_ms or 0) // 1000}"
+
+
+def _build_filters(
+    *,
+    podcast_id: Optional[str] = None,
+    topic_ids: Optional[List[str]] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+) -> List[Dict]:
+    filters: List[Dict] = []
+    if podcast_id:
+        filters.append({"term": {"podcast_id": podcast_id}})
+    if topic_ids:
+        filters.append({"terms": {"topic_ids": list(topic_ids)}})
+    date_range: Dict[str, str] = {}
+    if date_from:
+        date_range["gte"] = date_from
+    if date_to:
+        date_range["lte"] = date_to
+    if date_range:
+        filters.append({"range": {"published_at": date_range}})
+    return filters
+
+
+def _highlight_block() -> Dict:
+    return {
+        "fields": {"text": {"fragment_size": 120, "number_of_fragments": 1}},
+        "pre_tags": [_PRE_TAG],
+        "post_tags": [_POST_TAG],
+    }
 
 
 def build_segment_search_params(
@@ -38,23 +75,10 @@ def build_segment_search_params(
     date_to: Optional[str] = None,
     highlight: bool = True,
 ) -> Dict:
-    """构造 ES `search` 参数（直接 `**params` 传给 elasticsearch 客户端）。
-
-    仅做 keyword（BM25）检索；过滤条件为可选 `filter` 子句，不打分。
-    """
-    filters: List[Dict] = []
-    if podcast_id:
-        filters.append({"term": {"podcast_id": podcast_id}})
-    if topic_ids:
-        filters.append({"terms": {"topic_ids": list(topic_ids)}})
-    date_range: Dict[str, str] = {}
-    if date_from:
-        date_range["gte"] = date_from
-    if date_to:
-        date_range["lte"] = date_to
-    if date_range:
-        filters.append({"range": {"published_at": date_range}})
-
+    """keyword 检索参数（BM25）；过滤条件为 `filter` 子句，不打分。"""
+    filters = _build_filters(
+        podcast_id=podcast_id, topic_ids=topic_ids, date_from=date_from, date_to=date_to
+    )
     bool_query: Dict = {
         "must": [
             {
@@ -68,7 +92,6 @@ def build_segment_search_params(
     }
     if filters:
         bool_query["filter"] = filters
-
     params: Dict = {
         "query": {"bool": bool_query},
         "from_": max(0, (page - 1) * size),
@@ -76,12 +99,36 @@ def build_segment_search_params(
         "track_total_hits": True,
     }
     if highlight:
-        params["highlight"] = {
-            "fields": {"text": {"fragment_size": 120, "number_of_fragments": 1}},
-            "pre_tags": [_PRE_TAG],
-            "post_tags": [_POST_TAG],
-        }
+        params["highlight"] = _highlight_block()
     return params
+
+
+def build_knn_search_params(
+    query_vector: List[float],
+    *,
+    size: int,
+    num_candidates: Optional[int] = None,
+    podcast_id: Optional[str] = None,
+    topic_ids: Optional[List[str]] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+) -> Dict:
+    """semantic 检索参数（ES 顶层 `knn`，`text_vector` cosine）。
+
+    ES 的 `knn` 不支持 `from_` 深度分页，调用方需取足 `size` 后在应用侧分页。
+    """
+    filters = _build_filters(
+        podcast_id=podcast_id, topic_ids=topic_ids, date_from=date_from, date_to=date_to
+    )
+    knn: Dict = {
+        "field": SEMANTIC_VECTOR_FIELD,
+        "query_vector": [float(value) for value in query_vector],
+        "k": max(1, size),
+        "num_candidates": max(100, int(num_candidates or size * 10)),
+    }
+    if filters:
+        knn["filter"] = filters
+    return {"knn": knn, "size": max(1, size)}
 
 
 def _total_from(hits_block: Dict) -> int:
@@ -103,36 +150,92 @@ def _topics_of(source: Dict) -> List[Dict]:
     return topics
 
 
-def parse_search_response(response: Dict) -> Dict:
-    """把 ES 响应解析为 `{total, took_ms, items:[SearchHit...]}`。"""
+def _hit_to_item(hit: Dict) -> Dict:
+    source = hit.get("_source", {}) or {}
+    fragments = (hit.get("highlight", {}) or {}).get("text") or []
+    text = source.get("text", "") or ""
+    start_ms = int(source.get("start_ms", 0) or 0)
+    episode_id = source.get("episode_id", "") or ""
+    return {
+        "segment_id": source.get("segment_id", hit.get("_id", "")) or "",
+        "episode_id": episode_id,
+        "podcast_id": source.get("podcast_id", "") or "",
+        "episode_title": source.get("episode_title", "") or "",
+        "podcast_title": source.get("podcast_title", "") or "",
+        "text": text,
+        "highlight": fragments[0] if fragments else text,
+        "start_ms": start_ms,
+        "end_ms": int(source.get("end_ms", 0) or 0),
+        "audio_url": source.get("audio_url", "") or "",
+        "jump_url": jump_url(episode_id, start_ms),
+        "topics": _topics_of(source),
+        "raw_score": hit.get("_score"),
+    }
+
+
+def parse_search_response(response: Dict, *, mode: str = "keyword") -> Dict:
+    """把 ES 响应解析为 `{total, took_ms, items:[SearchHit...]}`（仅 keyword/semantic）。"""
+    if mode not in ("keyword", "semantic"):
+        raise ValueError(f"parse_search_response 仅支持 keyword/semantic，收到 mode={mode!r}")
     hits_block = (response or {}).get("hits", {}) or {}
     items: List[Dict] = []
     for hit in hits_block.get("hits", []) or []:
-        source = hit.get("_source", {}) or {}
-        fragments = (hit.get("highlight", {}) or {}).get("text") or []
-        text = source.get("text", "") or ""
-        start_ms = int(source.get("start_ms", 0) or 0)
-        episode_id = source.get("episode_id", "") or ""
-        items.append(
-            {
-                "segment_id": source.get("segment_id", hit.get("_id", "")) or "",
-                "episode_id": episode_id,
-                "podcast_id": source.get("podcast_id", "") or "",
-                "episode_title": source.get("episode_title", "") or "",
-                "podcast_title": source.get("podcast_title", "") or "",
-                "text": text,
-                "highlight": fragments[0] if fragments else text,
-                "start_ms": start_ms,
-                "end_ms": int(source.get("end_ms", 0) or 0),
-                "audio_url": source.get("audio_url", "") or "",
-                "jump_url": jump_url(episode_id, start_ms),
-                "topics": _topics_of(source),
-                "scores": {"bm25": hit.get("_score"), "vector": None, "rrf": None},
-                "reason": KEYWORD_REASON,
-            }
-        )
+        item = _hit_to_item(hit)
+        score = item.pop("raw_score")
+        if mode == "semantic":
+            item["scores"] = {"bm25": None, "vector": score, "rrf": None}
+            item["reason"] = SEMANTIC_REASON
+        else:
+            item["scores"] = {"bm25": score, "vector": None, "rrf": None}
+            item["reason"] = KEYWORD_REASON
+        items.append(item)
     return {
         "total": _total_from(hits_block),
         "took_ms": int((response or {}).get("took", 0) or 0),
         "items": items,
     }
+
+
+def rrf_fuse(
+    keyword_items: List[Dict], semantic_items: List[Dict], *, k: int = RRF_K
+) -> List[Dict]:
+    """RRF 融合 keyword 与 semantic 结果（按 `segment_id` 归并，按 RRF 降序）。
+
+    每个 `SearchHit.scores` 分别保留 keyword 的 `bm25`、semantic 的 `vector`，并写入融合分 `rrf`。
+    """
+    merged: Dict[str, Dict] = {}
+
+    def _entry(segment_id: str) -> Dict:
+        return merged.setdefault(segment_id, {"kw": None, "sm": None, "kw_rank": None, "sm_rank": None})
+
+    for rank, item in enumerate(keyword_items):
+        entry = _entry(item["segment_id"])
+        entry["kw"] = item
+        entry["kw_rank"] = rank
+    for rank, item in enumerate(semantic_items):
+        entry = _entry(item["segment_id"])
+        entry["sm"] = item
+        entry["sm_rank"] = rank
+
+    results: List[Dict] = []
+    for entry in merged.values():
+        kw_item = entry["kw"]
+        sm_item = entry["sm"]
+        base = dict(kw_item if kw_item is not None else sm_item)
+        rrf = 0.0
+        if entry["kw_rank"] is not None:
+            rrf += 1.0 / (k + entry["kw_rank"] + 1)
+        if entry["sm_rank"] is not None:
+            rrf += 1.0 / (k + entry["sm_rank"] + 1)
+        base["scores"] = {
+            "bm25": kw_item["scores"]["bm25"] if kw_item else None,
+            "vector": sm_item["scores"]["vector"] if sm_item else None,
+            "rrf": rrf,
+        }
+        base["reason"] = HYBRID_REASON
+        if kw_item is not None and kw_item.get("highlight"):
+            base["highlight"] = kw_item["highlight"]
+        base.pop("raw_score", None)
+        results.append(base)
+    results.sort(key=lambda item: item["scores"]["rrf"], reverse=True)
+    return results
