@@ -239,3 +239,42 @@ def rrf_fuse(
         results.append(base)
     results.sort(key=lambda item: item["scores"]["rrf"], reverse=True)
     return results
+
+def primary_score(item: Dict) -> Optional[float]:
+    """片段相关度主分数：优先 `rrf`，其次 `vector`，再次 `bm25`。"""
+    scores = item.get("scores") or {}
+    for key in ("rrf", "vector", "bm25"):
+        value = scores.get(key)
+        if value is not None:
+            return float(value)
+    return None
+
+
+def group_by_episode(items: List[Dict], *, max_hits: int = 3) -> List[Dict]:
+    """把（已按相关度排序的）片段按 episode 聚合成分组（契约 `EpisodeGroup`）。
+
+    - 组顺序 = 组内最佳片段在 `items` 中的首次出现顺序（即相关度降序，跨 mode 可比）；
+    - 每组保留 `max_hits` 个最相关片段（含 `jump_url`/`start_ms`/`scores`），并给出 `best_hit`/`max_score`。
+    """
+    groups: Dict[str, Dict] = {}
+    order: List[str] = []
+    for item in items:
+        episode_id = item.get("episode_id") or ""
+        group = groups.get(episode_id)
+        if group is None:
+            group = {
+                "episode_id": episode_id,
+                "episode_title": item.get("episode_title", ""),
+                "podcast_id": item.get("podcast_id", ""),
+                "podcast_title": item.get("podcast_title", ""),
+                "hit_count": 0,
+                "max_score": primary_score(item) or 0.0,
+                "best_hit": item,
+                "hits": [],
+            }
+            groups[episode_id] = group
+            order.append(episode_id)
+        group["hit_count"] += 1
+        if len(group["hits"]) < max_hits:
+            group["hits"].append(item)
+    return [groups[episode_id] for episode_id in order]

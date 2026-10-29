@@ -81,7 +81,10 @@ class BgeM3EmbeddingProvider:
                 self.model, cache_folder=self.cache_dir, device=self.device
             )
             encoder.max_seq_length = self.max_length
-            actual = encoder.get_sentence_embedding_dimension()
+            dim_getter = getattr(encoder, "get_embedding_dimension", None) or getattr(
+                encoder, "get_sentence_embedding_dimension"
+            )
+            actual = dim_getter()
         except Exception as exc:  # noqa: BLE001 - 权重缺失/网络/设备错误统一可重试
             raise AnalyzerError(f"BGE-M3 加载失败：{type(exc).__name__}: {exc}") from exc
         if actual != self.dim:

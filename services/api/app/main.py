@@ -23,6 +23,7 @@ from services.worker.search_index import SEGMENT_INDEX_ALIAS, SearchIndexError
 from services.worker.search_query import (
     build_knn_search_params,
     build_segment_search_params,
+    group_by_episode,
     parse_search_response,
     rrf_fuse,
 )
@@ -159,8 +160,12 @@ def search(
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
     page: int = 1,
+    group_by: Optional[str] = Query(None, pattern="^(none|episode)$"),
 ) -> Dict:
-    """片段检索：keyword（BM25）/ semantic（BGE-M3+knn）/ hybrid（RRF 融合）。"""
+    """片段检索：keyword（BM25）/ semantic（BGE-M3+knn）/ hybrid（RRF 融合）。
+
+    `group_by=episode` 时额外返回按节目聚合的 `groups`（保留每组最相关片段、跳转时间与分数）。
+    """
     query = (q or "").strip()
     if not query:
         raise HTTPException(status_code=422, detail="q 不能为空")
@@ -218,7 +223,7 @@ def search(
         raise HTTPException(status_code=503, detail=f"检索后端不可用：{exc}") from exc
     except AnalyzerError as exc:
         raise HTTPException(status_code=503, detail=f"embedding 不可用：{exc}") from exc
-    return {
+    payload = {
         "query": query,
         "mode": effective,
         "took_ms": took,
@@ -228,3 +233,6 @@ def search(
         "has_next": page * size < total,
         "items": items,
     }
+    if group_by == "episode":
+        payload["groups"] = group_by_episode(items)
+    return payload

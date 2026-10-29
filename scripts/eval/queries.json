@@ -1,0 +1,109 @@
+{
+  "_meta": {
+    "episode_id": "ep_c9930a5f1fae674cde0072c13e2f4",
+    "episode_title": "EP000 — About the Show (The Real Python Podcast)",
+    "corpus": "17 个真实转录片段（segment_index_v3，BGE-M3 1024 维）",
+    "relevance_basis": "逐段人工阅读真实转录后标注；'relevant' 为该查询在语义/关键词上真正相关的片段后缀（脚本按 segment_id 结尾匹配）",
+    "limitations": "仅 1 集 17 段，样本极小，仅用于回归对照与人工可解释性，不代表统计意义的质量指标；cosine 相似度不是准确率。"
+  },
+  "queries": [
+    {
+      "id": "kw-python",
+      "mode": "keyword",
+      "query": "Python",
+      "relevant": ["seg2", "seg3", "seg5", "seg6", "seg7", "seg10", "seg13"],
+      "notes": "BM25 关键词：转录中明确含 'Python' 的片段"
+    },
+    {
+      "id": "kw-subscribe",
+      "mode": "keyword",
+      "query": "subscribe",
+      "relevant": ["seg16"],
+      "notes": "BM25 关键词：含 'subscribe' 的片段"
+    },
+    {
+      "id": "sem-en-about",
+      "mode": "semantic",
+      "query": "a weekly conversation about using Python in the real world",
+      "relevant": ["seg2"],
+      "notes": "语义：节目主旨；ground truth = seg2（原文几乎逐字一致）"
+    },
+    {
+      "id": "sem-en-subscribe",
+      "mode": "semantic",
+      "query": "how do I subscribe to this show",
+      "relevant": ["seg16"],
+      "notes": "语义：订阅指引，接近 seg16"
+    },
+    {
+      "id": "sem-en-host",
+      "mode": "semantic",
+      "query": "who is the host of the podcast",
+      "relevant": ["seg1", "seg7"],
+      "notes": "语义：主持人自我介绍"
+    },
+    {
+      "id": "sem-en-topics",
+      "mode": "semantic",
+      "query": "what will future episodes cover",
+      "relevant": ["seg3", "seg4", "seg5", "seg6", "seg13"],
+      "notes": "语义：未来内容/嘉宾/节目笔记"
+    },
+    {
+      "id": "sem-zh-about",
+      "mode": "semantic",
+      "query": "关于在实际工作中使用 Python 的播客",
+      "relevant": ["seg2"],
+      "notes": "中文跨语言：与 sem-en-about 同义，检验跨语言召回"
+    },
+    {
+      "id": "sem-zh-notes",
+      "mode": "semantic",
+      "query": "在哪里可以看到节目的笔记和资源",
+      "relevant": ["seg13", "seg14"],
+      "notes": "中文跨语言：show notes 相关"
+    },
+    {
+      "id": "sem-en-paraphrase",
+      "mode": "semantic",
+      "query": "the show features industry experts and teachers",
+      "relevant": ["seg4", "seg5"],
+      "notes": "近义改写：嘉宾与导师"
+    },
+    {
+      "id": "hyb-en-about",
+      "mode": "hybrid",
+      "query": "a weekly conversation about using Python in the real world",
+      "relevant": ["seg2"],
+      "notes": "混合：keyword + semantic RRF；ground truth = seg2"
+    },
+    {
+      "id": "hyb-en-notes",
+      "mode": "hybrid",
+      "query": "show notes and resources at realpython.com",
+      "relevant": ["seg13", "seg14"],
+      "notes": "混合：节目笔记与资源（原文含 realpython.com）"
+    },
+    {
+      "id": "hyb-zh-topics",
+      "mode": "hybrid",
+      "query": "未来节目会邀请哪些嘉宾",
+      "relevant": ["seg4", "seg5", "seg6"],
+      "notes": "混合：中文跨语言 + 近义改写"
+    },
+    {
+      "id": "kw-zh-none",
+      "mode": "keyword",
+      "query": "量子计算 纠错",
+      "relevant": [],
+      "notes": "无真相关：中文关键词在英文转录中无匹配（仅观察返回，不做命中判定）"
+    },
+    {
+      "id": "sem-en-none",
+      "mode": "semantic",
+      "query": "quantum error correction with surface codes",
+      "relevant": [],
+      "notes": "无真相关：语义检索仍返回 top-k，记录但不计入命中统计"
+    }
+  ]
+}

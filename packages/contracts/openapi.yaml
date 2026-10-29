@@ -58,6 +58,11 @@ paths:
           in: query
           required: false
           schema: { type: integer, minimum: 1, default: 1 }
+        - name: group_by
+          in: query
+          required: false
+          description: "episode=按节目聚合（结果体现在 groups）；none=仅返回片段列表"
+          schema: { type: string, enum: [none, episode], default: none }
       responses:
         "200":
           description: 搜索结果
@@ -344,6 +349,21 @@ components:
         scores: { $ref: "#/components/schemas/ScoreSet" }
         reason: { type: string }
 
+    EpisodeGroup:
+      type: object
+      required: [episode_id, episode_title, podcast_id, podcast_title, hit_count, max_score, best_hit]
+      properties:
+        episode_id: { type: string }
+        episode_title: { type: string }
+        podcast_id: { type: string }
+        podcast_title: { type: string }
+        hit_count: { type: integer }
+        max_score: { type: number }
+        best_hit: { $ref: "#/components/schemas/SearchHit" }
+        hits:
+          type: array
+          items: { $ref: "#/components/schemas/SearchHit" }
+
     SearchResponse:
       type: object
       required: [query, mode, took_ms, total, page, page_size, has_next, items]
@@ -358,6 +378,10 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/SearchHit" }
+        groups:
+          type: array
+          description: "按 episode 聚合的分组（group_by=episode 时返回）"
+          items: { $ref: "#/components/schemas/EpisodeGroup" }
 
     RecommendationItem:
       type: object

@@ -22,8 +22,8 @@
 
 - 后端：FastAPI + SQLAlchemy + MySQL + Kafka + Elasticsearch（客户端 `elasticsearch 9.5.1`）
 - 转写：**faster-whisper**（本地推理；Windows 下经 PyAV 解码，`av<19`）
-- 检索：ES `keyword / semantic / hybrid`（规划中；当前索引为 `keyword` + `dense_vector` 映射）
-- Embedding：当前为**规则式哈希词袋向量**（1024 维）——**非语义模型**；语义模型（如 BGE-M3）为后续项
+- 检索：ES `keyword / semantic / hybrid`（`/search` 已实现；hybrid 为 BM25 + BGE-M3 的 RRF 融合）
+- Embedding：**BGE-M3**（`BAAI/bge-m3`，1024 维，真实语义向量，本地推理）；无 GPU 自动回退 CPU；未启用时为规则式哈希词袋向量（非语义）
 - 前端：**未包含在本仓库**（规划为 Vue3）
 
 ## 决策基线（Phase 0 锁定）
@@ -31,7 +31,7 @@
 | 决策 | 默认值 |
 | --- | --- |
 | 语言 | 中文（ES 用 **IK 分词**） |
-| Embedding | 目标 `BAAI/bge-m3`（1024 维）；当前实现为规则式向量 |
+| Embedding | `BAAI/bge-m3`（1024 维，真实语义向量）已接入；无 GPU 自动回退 CPU |
 | LLM | OpenAI 兼容接口（DeepSeek/Qwen/Ollama）；当前未接入（claims/summary 为规则式） |
 | Whisper/GPU | 无 GPU 用 `small`/`base`（本机 `small` 已验证） |
 | 规模 | 原型 10–20 集，第一版 100–300 集 |

@@ -184,3 +184,20 @@ def test_search_hybrid_rrf_fuses(monkeypatch):
     top = body["items"][0]
     assert top["scores"]["bm25"] == 3.0 and top["scores"]["vector"] == 0.5
     assert top["scores"]["rrf"] is not None
+
+def test_search_group_by_episode(monkeypatch):
+    _fake_client(monkeypatch)
+    body = TestClient(api_main.app).get(
+        "/search", params={"q": "python", "group_by": "episode"}
+    ).json()
+    assert "groups" in body
+    groups = body["groups"]
+    assert len(groups) == 1 and groups[0]["episode_id"] == "ep1"
+    assert groups[0]["hit_count"] == 1 and groups[0]["best_hit"]["segment_id"] == "s1"
+    assert groups[0]["best_hit"]["jump_url"].startswith("/episode/ep1")
+
+
+def test_search_without_group_by_has_no_groups(monkeypatch):
+    _fake_client(monkeypatch)
+    body = TestClient(api_main.app).get("/search", params={"q": "python"}).json()
+    assert "groups" not in body

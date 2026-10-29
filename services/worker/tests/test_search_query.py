@@ -5,8 +5,10 @@ from services.worker.search_query import (
     SEMANTIC_REASON,
     build_knn_search_params,
     build_segment_search_params,
+    group_by_episode,
     jump_url,
     parse_search_response,
+    primary_score,
     rrf_fuse,
 )
 
@@ -142,3 +144,38 @@ def test_rrf_fuse_merges_and_ranks():
     b = next(i for i in fused if i["segment_id"] == "b")
     assert b["scores"]["bm25"] == 2.0 and b["scores"]["vector"] == 0.9
     assert b["scores"]["rrf"] > 0 and b["reason"] == HYBRID_REASON
+
+def test_primary_score_prefers_rrf_then_vector_then_bm25():
+    assert primary_score({"scores": {"bm25": 3.0}}) == 3.0
+    assert primary_score({"scores": {"bm25": 3.0, "vector": 0.5}}) == 0.5
+    assert primary_score({"scores": {"bm25": 3.0, "vector": 0.5, "rrf": 0.03}}) == 0.03
+    assert primary_score({"scores": {}}) is None
+
+
+def _hit(sid, eid, score):
+    return {
+        "segment_id": sid,
+        "episode_id": eid,
+        "episode_title": f"T-{eid}",
+        "podcast_id": "p1",
+        "podcast_title": "P1",
+        "jump_url": f"/episode/{eid}?t=0",
+        "scores": {"bm25": score, "vector": None, "rrf": None},
+        "reason": "x",
+    }
+
+
+def test_group_by_episode_keeps_best_and_order():
+    items = [_hit("e1_s1", "e1", 3.0), _hit("e1_s2", "e1", 2.0), _hit("e2_s1", "e2", 1.0)]
+    groups = group_by_episode(items, max_hits=2)
+    assert [g["episode_id"] for g in groups] == ["e1", "e2"]
+    assert groups[0]["hit_count"] == 2 and groups[0]["max_score"] == 3.0
+    assert groups[0]["best_hit"]["segment_id"] == "e1_s1"
+    assert len(groups[0]["hits"]) == 2
+    assert groups[0]["episode_title"] == "T-e1"
+
+
+def test_group_by_episode_limits_hits():
+    items = [_hit(f"e1_s{i}", "e1", 5.0 - i) for i in range(5)]
+    groups = group_by_episode(items, max_hits=3)
+    assert len(groups) == 1 and groups[0]["hit_count"] == 5 and len(groups[0]["hits"]) == 3

@@ -101,12 +101,47 @@ curl "http://127.0.0.1:8000/search?q=threads&mode=hybrid"
   规则式词袋向量（`rule-hash-1024`）与 BGE-M3 **不可混比**；切换须重嵌入并重建索引：
   `python scripts/reembed_episode.py --episode <id> --device cuda`（原子新建 vN 索引后切换，旧索引保留）。
 - 未配置 `EMBEDDING_PROVIDER` 时 `semantic`/`hybrid` 返回 **501**（不冒充）；`ES_URL` 缺失/ES 失败 **503**。
+- **`total` 语义**：`keyword` 为精确命中总数；`semantic`/`hybrid` 的 `total` 为**候选上限近似**
+  （ES `knn` 不支持 `from_` 深度分页：取 `page*size` 候选后在应用侧分页），**非全库精确总数**。
+- 检索评测：`python scripts/eval_search.py [--api-url ...] [--top-k 5] [--json]`
+  （小型真实评测集 `scripts/eval/queries.json`，输出 Top-K/命中/排序 MRR/召回/延迟；cosine 不是准确率）。
 
-### 真实 embedding（BGE-M3，可选）
+### 真实 embedding（BGE-M3）与设备（CPU/GPU）
 
-- 安装：`uv sync --extra embedding`（`sentence-transformers` + `sentencepiece`）；模型缓存 `data/models/embeddings`（不入库）。
-- 设备：`EMBEDDING_DEVICE=auto|cuda|cpu`。CUDA 需 GPU 版 torch（本机已验证 `torch==2.14.1+cu126`，RTX 4060，推理设备 `cuda:0`）。
-  ⚠️ CUDA torch 与 lock 中的 CPU 版不一致时避免 `uv sync` 覆盖；本地运行用 `.venv/Scripts/python.exe` 或 `uv run --no-sync`。
+- 依赖（可选组）：`uv sync --extra embedding`（`sentence-transformers` + `sentencepiece`）。
+- 模型缓存：`data/models/embeddings`（**不入库**；首次加载联网下载 `BAAI/bge-m3` ~2.3GB，或经镜像补齐）。
+- 设备：`EMBEDDING_DEVICE=auto|cuda|cpu`；`auto` 优先 CUDA、否则 CPU（自动回退，不静默冒充 GPU）。
+
+#### 为什么 lock 中是 CPU 版 PyTorch
+
+`uv.lock` 中 `torch` 由 PyPI 解析（CPU wheel）。CUDA wheel 不在 PyPI，而在 PyTorch 官方索引
+（`https://download.pytorch.org/whl/cuXXX`）；**单一 lock 无法同时表达 CPU 与 CUDA**（同版本不同 index 冲突）。
+故采用取舍：lock/`uv sync` 保证 **CPU 可复现**；GPU 作为**独立可选增强**，在本地 `.venv` 单独安装，**不改 lock**。
+
+#### CPU（默认，可复现）
+
+```bash
+uv sync --extra embedding                      # venv 内 torch = CPU 版
+uv run python scripts/embedding_doctor.py --device cpu
+```
+
+#### GPU（可选增强；不改 lock）
+
+```bash
+# 安装与本机 CUDA 匹配的 GPU 版 torch（示例 cu126；wheel 自带运行库，无需系统 CUDA Toolkit）
+uv pip install "torch==2.14.1+cu126" \
+  --index-url https://download.pytorch.org/whl/cu126 \
+  --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match
+# 官方 CDN 慢时改用镜像：--index-url https://mirror.sjtu.edu.cn/pytorch-wheels/cu126
+uv run --no-sync python scripts/embedding_doctor.py     # actual_device 应为 cuda
+```
+
+#### 切换与恢复
+
+- 本地运行一律用 `uv run --no-sync` 或 `.venv/Scripts/python.exe`，**避免 `uv sync` 把 GPU torch 覆盖回 CPU**。
+- 恢复 CPU：`uv sync --extra embedding`；恢复 GPU：重跑上面的 GPU 安装命令。
+- 诊断：`python scripts/embedding_doctor.py [--device cpu|cuda|auto] [--no-load] [--json]`
+  输出 python/torch/CUDA/GPU/**实际设备**/维度/归一化；**不打印任何密钥或环境变量值**。
 
 ## 6. 端到端验收（只读、可重复）
 
