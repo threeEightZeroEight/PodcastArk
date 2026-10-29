@@ -4,8 +4,8 @@
 1. MySQL 连通与迁移版本（`alembic_version`）；
 2. Kafka 三态（`KAFKA_BOOTSTRAP`：disabled / unreachable / connected）；
 3. Elasticsearch 健康 + `episode_index`/`segment_index` 别名文档数；
-4. API（真实 HTTP 或 TestClient）：`/health`、`/episodes/{id}/segments`；
-5. 已处理 episode 的转录/主题数据可读（segments 且有 topic_ids）。
+4. API（真实 HTTP 或 TestClient）：`/health`、`/episodes/{id}/segments`、`/search`（keyword）；
+5. 已处理 episode 的转录/主题数据可读（segments 且有 topic_ids），且能检索命中。
 
 用法：
     uv run python scripts/verify_e2e.py
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -99,13 +100,18 @@ def _check_es() -> tuple[bool, str]:
 
 
 def _check_api(episode: str, api_url: str | None) -> tuple[bool, str]:
+    os.environ.setdefault("ES_URL", DEFAULT_ES_URL)
     if api_url:
         import httpx
 
+        base = api_url.rstrip("/")
+
+        def get(path: str, **params):
+            return httpx.get(f"{base}{path}", params=params or None, timeout=10).json()
+
         try:
-            base = api_url.rstrip("/")
-            health = httpx.get(f"{base}/health", timeout=10).json()
-            segments = httpx.get(f"{base}/episodes/{episode}/segments", timeout=10).json()
+            health = get("/health")
+            segments = get(f"/episodes/{episode}/segments")
         except Exception as exc:  # noqa: BLE001
             return False, f"HTTP 调用失败：{type(exc).__name__}"
     else:
@@ -115,8 +121,12 @@ def _check_api(episode: str, api_url: str | None) -> tuple[bool, str]:
             from services.api.app import main as api_main
 
             client = TestClient(api_main.app)
-            health = client.get("/health").json()
-            segments = client.get(f"/episodes/{episode}/segments").json()
+
+            def get(path: str, **params):
+                return client.get(path, params=params or None).json()
+
+            health = get("/health")
+            segments = get(f"/episodes/{episode}/segments")
         except Exception as exc:  # noqa: BLE001
             return False, f"TestClient 调用失败：{type(exc).__name__}"
     if health.get("status") != "ok":
@@ -126,9 +136,20 @@ def _check_api(episode: str, api_url: str | None) -> tuple[bool, str]:
     first = segments["items"][0]
     if not first.get("topic_ids"):
         return False, "段落缺少 topic_ids（未完成 Spark 聚类发布？）"
+
+    # 真实检索：用首个段落中一个英文词做 keyword 查询，命中数应 > 0。
+    token = next(
+        (m.group(0) for m in re.finditer(r"[A-Za-z]{4,}", first.get("text", "") or "")),
+        None,
+    )
+    if not token:
+        return False, "首个段落无可用英文检索词"
+    search = get("/search", q=token, mode="keyword")
+    if search.get("mode") != "keyword" or search.get("total", 0) <= 0:
+        return False, f"/search 无命中：q={token!r} resp={ {k: search.get(k) for k in ('mode', 'total')} }"
     return True, (
         f"health=ok segments={segments['count']} active_release={segments.get('active_release')} "
-        f"first_topic_ids={first['topic_ids']}"
+        f"first_topic_ids={first['topic_ids']} search[q={token!r}]={search['total']}hits"
     )
 
 

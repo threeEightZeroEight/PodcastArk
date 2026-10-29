@@ -74,3 +74,10 @@ class ElasticsearchIndexClient:
             return int(self._client.count(index=index)["count"])
         except Exception as exc:  # noqa: BLE001
             raise SearchIndexError(f"ES 计数失败：{type(exc).__name__}") from exc
+    def search(self, index: str, params: Dict) -> Dict:
+        """执行检索：`**params`（`query`/`size`/`from_`/`highlight` 等）传给 ES `search`。"""
+        try:
+            response = self._client.search(index=index, **params)
+            return dict(response)
+        except Exception as exc:  # noqa: BLE001
+            raise SearchIndexError(f"ES 检索失败：{type(exc).__name__}") from exc

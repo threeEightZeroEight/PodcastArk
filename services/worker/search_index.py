@@ -85,6 +85,13 @@ class SearchIndexClient(Protocol):
         """物理索引的文档数（真实 ES 用 `count` API；Fake 为内存计数）。"""
         ...
 
+    def search(self, index: str, params: Dict) -> Dict:
+        """执行检索：`params` 为 ES `search` 参数（`query`/`size`/`from_`/`highlight` 等）。
+
+        返回原始响应（含 `hits.hits[]._source/_score/highlight`）；Fake 为简化的子串匹配。
+        """
+        ...
+
 
 class FakeSearchIndexClient:
     """离线内存实现：文档按 id 覆盖（幂等）、别名切换记录为单次请求。"""
@@ -128,6 +135,72 @@ class FakeSearchIndexClient:
 
     def documents_count(self, index: str) -> int:
         return len(self.indices.get(index, {}).get("docs", {}))
+
+    # -- 检索（**简化离线实现**：子串匹配，仅用于测试/离线；真实检索走 ES BM25+IK） --
+    def _matches_filters(self, document: Dict, filters: List[Dict]) -> bool:
+        for clause in filters or []:
+            if "term" in clause:
+                field, value = next(iter(clause["term"].items()))
+                if document.get(field) != value:
+                    return False
+            elif "terms" in clause:
+                field, values = next(iter(clause["terms"].items()))
+                current = document.get(field) or []
+                if not isinstance(current, (list, tuple, set)):
+                    current = [current]
+                if not set(values) & set(current):
+                    return False
+            elif "range" in clause:
+                field, bounds = next(iter(clause["range"].items()))
+                value = document.get(field)
+                if value is None:
+                    return False
+                if "gte" in bounds and str(value) < str(bounds["gte"]):
+                    return False
+                if "lte" in bounds and str(value) > str(bounds["lte"]):
+                    return False
+        return True
+
+    def search(self, index: str, params: Dict) -> Dict:
+        resolved = self.resolve_alias(index)
+        docs = self.documents(resolved)
+        bool_query = (params.get("query", {}) or {}).get("bool", {}) or {}
+        text_query = ""
+        for clause in bool_query.get("must", []) or []:
+            if "multi_match" in clause:
+                text_query = str(clause["multi_match"].get("query", ""))
+        terms = [token for token in text_query.lower().split() if token]
+        filters = bool_query.get("filter", []) or []
+
+        scored: List[Tuple[float, str, Dict]] = []
+        for doc_id, document in docs.items():
+            if not self._matches_filters(document, filters):
+                continue
+            haystack = " ".join(
+                str(document.get(field, "")) for field in ("text", "episode_title", "podcast_title")
+            ).lower()
+            score = float(sum(haystack.count(token) for token in terms))
+            if score > 0:
+                scored.append((score, doc_id, document))
+        scored.sort(key=lambda item: (-item[0], item[1]))
+
+        from_ = int(params.get("from_", 0) or 0)
+        size = int(params.get("size", 10) or 10)
+        window = scored[from_ : from_ + size]
+        hits: List[Dict] = []
+        for score, doc_id, document in window:
+            hit: Dict = {"_id": doc_id, "_score": score, "_source": dict(document)}
+            for token in terms:
+                position = str(document.get("text", "")).lower().find(token)
+                if position >= 0:
+                    start = max(0, position - 40)
+                    end = min(len(document["text"]), position + len(token) + 40)
+                    hit["highlight"] = {
+                        "text": [document["text"][start : position] + "<em>" + document["text"][position : position + len(token)] + "</em>" + document["text"][position + len(token) : end]]
+                    }
+                    break
+            hits.append(hit)
+        return {"took": 0, "hits": {"total": {"value": len(scored), "relation": "eq"}, "hits": hits}}
 
 
 # ---------------------------------------------------------------------------

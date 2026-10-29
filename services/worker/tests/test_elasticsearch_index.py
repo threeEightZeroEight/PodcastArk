@@ -100,3 +100,27 @@ def test_bulk_index_uses_helpers(monkeypatch):
 def test_document_error_wrapped():
     with pytest.raises(SearchIndexError):
         ElasticsearchIndexClient("http://x", client=_FakeES(fail_index=True)).index_document("i", "d", {})
+
+class _FakeSearchES:
+    def __init__(self, *, fail=False):
+        self.calls = []
+        self.fail = fail
+
+    def search(self, index, **params):
+        if self.fail:
+            raise RuntimeError("boom")
+        self.calls.append((index, params))
+        return {"hits": {"hits": []}}
+
+
+def test_search_forwards_params():
+    fake = _FakeSearchES()
+    client = ElasticsearchIndexClient("http://x", client=fake)
+    out = client.search("segment_index", {"query": {"match_all": {}}, "size": 5, "from_": 0})
+    assert out == {"hits": {"hits": []}}
+    assert fake.calls == [("segment_index", {"query": {"match_all": {}}, "size": 5, "from_": 0})]
+
+
+def test_search_error_wrapped():
+    with pytest.raises(SearchIndexError):
+        ElasticsearchIndexClient("http://x", client=_FakeSearchES(fail=True)).search("idx", {})

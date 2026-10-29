@@ -78,11 +78,22 @@ uv run python -m services.cli run            # 采集调度 + Worker
 
 ### API（真实 HTTP）
 ```bash
-uv run uvicorn services.api.app.main:app --host 127.0.0.1 --port 8000
+uv run uvicorn services.api.app.main:app --host 127.0.0.1 --port 8000   # 需 ES_URL（检索）
 curl http://127.0.0.1:8000/health
 curl "http://127.0.0.1:8000/episodes?podcast_id=<feed_id>&limit=5"
 curl "http://127.0.0.1:8000/episodes/<episode_id>/segments"
+curl "http://127.0.0.1:8000/search?q=python&mode=keyword&top_k=10&page=1"
 ```
+
+### 检索能力边界（`/search`）
+
+- **已实现**：`mode=keyword`（ES `segment_index` 别名，`multi_match` + IK 分词 / BM25），
+  返回契约 `SearchResponse`/`SearchHit`（含 `highlight`、`jump_url`、`scores.bm25`、`topics`）。
+  支持 `podcast_id`/`topic_ids`/`date_from`/`date_to` 过滤与分页。
+  未显式传 `mode` 时按 `keyword` 执行，响应 `mode` 字段如实返回 `keyword`。
+- **未实现（显式拒绝，不冒充）**：`mode=semantic|hybrid` 需要**真实 embedding provider** 生成
+  查询向量；当前仅有规则式词袋向量（`RuleEmbeddingProvider`，非语义模型），故返回 **HTTP 501**。
+- 依赖 `ES_URL`；未配置时返回 **503**。ES 不可用/查询失败返回 **503**。
 
 ## 6. 端到端验收（只读、可重复）
 
@@ -97,7 +108,7 @@ uv run python scripts/verify_e2e.py --api-url http://127.0.0.1:8000
 MySQL + 迁移    PASS  db=podcastark migration=0006_topic_releases
 Kafka          PASS  connected（topics=4）
 Elasticsearch  PASS  version=9.5.1 health=green docs={'episode_index': 1, 'segment_index': 17}
-API + 已处理 episode PASS  health=ok segments=17 active_release=e2e-realpython-1 first_topic_ids=['7fc74b3f08846ac8']
+API + 已处理 episode PASS  health=ok segments=17 active_release=e2e-realpython-1 first_topic_ids=['7fc74b3f08846ac8'] search[q='Welcome']=1hits
 RESULT=ALL_PASS
 ```
 
@@ -135,7 +146,8 @@ RESULT=ALL_PASS
 
 1. **Analyzer 为规则式**（词袋哈希向量 + 规则 claims + 抽取式摘要）——**非语义模型**；`claims` 依赖线索词，可能为 0。
 2. **Spark 数据管道**在 Windows 经 SQLAlchemy 桥接（无 winutils）；KMeans 仍为 MLlib 真实计算。
-3. **API 为最小只读**（`/health`、`/episodes`、`/episodes/{id}/segments`）；搜索/推荐等未实现。
+3. **API 为最小只读**（`/health`、`/episodes`、`/episodes/{id}/segments`、`/search`）；检索仅 `keyword`，
+   推荐/观点/QA 等未实现。
 4. **索引重建**当前为验证性子集（单 episode）；全量需遍历所有 episode。
 5. **前端（`apps/web`）未包含在本仓库**。
 
