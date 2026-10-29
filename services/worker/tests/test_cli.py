@@ -102,9 +102,10 @@ def test_report_extras_disabled_by_default(capsys):
     assert "kafka=disabled" in out and "elasticsearch=disabled" in out
 
 
-def test_report_extras_es_enabled_but_no_client(capsys):
+def test_report_extras_es_enabled_with_client_installed(capsys):
+    # elasticsearch 客户端已安装（OP-021）→ INDEX_ENABLED=true 报告 enabled
     cli._report_extras({"INDEX_ENABLED": "true"})
-    assert "elasticsearch=unavailable(no_client)" in capsys.readouterr().out
+    assert "elasticsearch=enabled" in capsys.readouterr().out
 
 
 # ---- Kafka 三态（disabled / unreachable / connected）----

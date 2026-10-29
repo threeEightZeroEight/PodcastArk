@@ -62,10 +62,12 @@ def preflight_download_job(
     *,
     allowed_ports=DEFAULT_ALLOWED_PORTS,
     resolver=None,
+    allow_non_public: bool = False,
 ) -> PrecheckResult:
     """只读预检指定 DOWNLOAD job（不领取、不 flush/commit）。
 
     `resolver` 可注入（测试用）；默认使用系统 DNS 解析（校验协议/端口/公网地址）。
+    `allow_non_public=True` 仅用于本机代理 fake-IP 等已知开发环境（默认严格）。
     """
     job = session.get(ProcessingJob, job_id)
     if job is None:
@@ -103,7 +105,7 @@ def preflight_download_job(
             if parts.scheme not in ("http", "https") or not parts.netloc:
                 reasons.append("audio_url 非法（需 http/https 且含 host）")
             else:
-                kwargs = {"allowed_ports": allowed_ports}
+                kwargs = {"allowed_ports": allowed_ports, "allow_non_public": allow_non_public}
                 if resolver is not None:
                     kwargs["resolver"] = resolver
                 try:

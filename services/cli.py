@@ -276,7 +276,11 @@ def cmd_download_one(env: Dict[str, str], *, job_id: str) -> int:
 
     try:
         with session_factory() as session:
-            precheck = preflight_download_job(session, job_id)
+            precheck = preflight_download_job(
+                session,
+                job_id,
+                allow_non_public=_env_flag(env, "DOWNLOAD_ALLOW_NON_PUBLIC_HOSTS"),
+            )
     finally:
         engine.dispose()
 
@@ -292,7 +296,11 @@ def cmd_download_one(env: Dict[str, str], *, job_id: str) -> int:
     try:
         store = LocalFilesystemAudioStore(worker_main.resolve_storage_root(env))
         registry = ProcessorRegistry()
-        registry.register(DownloadProcessor(store))
+        registry.register(
+            DownloadProcessor(
+                store, allow_non_public=_env_flag(env, "DOWNLOAD_ALLOW_NON_PUBLIC_HOSTS")
+            )
+        )
         outcome = WorkerRunner(registry).run_once(
             session_factory, job_types=[JobType.DOWNLOAD], only_job_id=job_id
         )

@@ -137,17 +137,20 @@ def _build_indexer(env: Optional[Dict[str, str]] = None):
     """按 `INDEX_ENABLED` 决定是否注册 Indexer Processor。默认关闭。
 
     - 未启用 → 返回 `None`（不注册 INDEX）。
-    - 启用 → **fail-fast**：真实 Elasticsearch 客户端尚未接入（`search_index` 仅提供协议与离线 Fake），
-      **不以 Fake 冒充生产**；生产接线需另行批准新增 ES 客户端依赖，并通过参数注入真实客户端。
+    - 启用 → 使用**真实** `ElasticsearchIndexClient`（需 `ES_URL`）；缺 `ES_URL` → fail-fast（不回退 Fake）。
     """
     source = env if env is not None else os.environ
     if not _env_flag(source, "INDEX_ENABLED", False):
         logger.info("INDEX_ENABLED 未开启：不注册 INDEX")
         return None
-    raise RuntimeError(
-        "INDEX_ENABLED 已开启，但真实 Elasticsearch 客户端尚未接入"
-        "（请通过参数注入真实 SearchIndexClient；尚不支持以 Fake 用于生产）。"
-    )
+    url = (source.get("ES_URL") or "").strip()
+    if not url:
+        raise RuntimeError("INDEX_ENABLED 已开启，但 ES_URL 未配置：拒绝构造（不回退 Fake）。")
+
+    from services.worker.elasticsearch_index import ElasticsearchIndexClient
+    from services.worker.index_processor import IndexProcessor
+
+    return IndexProcessor(ElasticsearchIndexClient(url))
 
 
 def build_default_registry(

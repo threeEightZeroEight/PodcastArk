@@ -96,6 +96,7 @@ class DownloadProcessor:
         max_redirects: int = DEFAULT_MAX_REDIRECTS,
         min_free_bytes: int = DEFAULT_MIN_FREE_BYTES,
         allowed_ports=DEFAULT_ALLOWED_PORTS,
+        allow_non_public: bool = False,
         resolver=None,
         disk_usage: Callable[[str], object] = shutil.disk_usage,
         user_agent: str = DEFAULT_USER_AGENT,
@@ -108,6 +109,7 @@ class DownloadProcessor:
         self.max_redirects = max_redirects
         self.min_free_bytes = min_free_bytes
         self.allowed_ports = allowed_ports
+        self.allow_non_public = allow_non_public
         self._resolver = resolver
         self._disk_usage = disk_usage
         self.user_agent = user_agent
@@ -116,7 +118,7 @@ class DownloadProcessor:
     # ---- 目标安全 ----
 
     def _assert_safe(self, url: str) -> None:
-        kwargs = {"allowed_ports": self.allowed_ports}
+        kwargs = {"allowed_ports": self.allowed_ports, "allow_non_public": self.allow_non_public}
         if self._resolver is not None:
             kwargs["resolver"] = self._resolver
         assert_safe_url(url, **kwargs)

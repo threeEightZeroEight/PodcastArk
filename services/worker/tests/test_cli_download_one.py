@@ -47,7 +47,7 @@ def _seed(tmp_path, *, allowed=True, episode_ids=("ep1",)):
 class _FakeDownloadProcessor:
     job_type = JobType.DOWNLOAD
 
-    def __init__(self, store):
+    def __init__(self, store, **kwargs):
         self.store = store
 
     def run(self, context):

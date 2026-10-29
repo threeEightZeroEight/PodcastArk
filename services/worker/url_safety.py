@@ -58,8 +58,13 @@ def assert_safe_url(
     *,
     allowed_ports: Iterable[Optional[int]] = DEFAULT_ALLOWED_PORTS,
     resolver=resolve_addresses,
+    allow_non_public: bool = False,
 ) -> SplitResult:
-    """校验 URL 协议/端口/解析地址；不安全则抛 `UnsafeUrlError`。返回解析结果。"""
+    """校验 URL 协议/端口/解析地址；不安全则抛 `UnsafeUrlError`。返回解析结果。
+
+    `allow_non_public=True`（默认 False）→ **跳过** IP 公网校验，仅校验协议与端口；
+    仅用于**本机代理 fake-IP（如 198.18.0.0/15）**等已知开发环境，生产默认严格拒绝。
+    """
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https"):
         raise UnsafeUrlError(f"不支持的协议：{parts.scheme!r}")
@@ -72,6 +77,8 @@ def assert_safe_url(
         raise UnsafeUrlError("URL 端口非法") from exc
     if port not in tuple(allowed_ports):
         raise UnsafeUrlError(f"端口不受支持：{port}")
+    if allow_non_public:
+        return parts
     effective_port = port if port is not None else (443 if parts.scheme == "https" else 80)
     addresses = resolver(host, effective_port)
     if not addresses:
