@@ -22,6 +22,7 @@ from typing import Dict, Optional, Tuple
 from sqlalchemy import text
 
 from services.api.app.db.session import session_factory_from_env
+from services.api.app.models.processing_job import JobType
 from services.collector.discovery import build_candidate, preview, unknown_preview
 from services.collector.feeds import FeedConfigError, load_feed_specs
 from services.collector.fetcher import HttpFeedFetcher
@@ -33,7 +34,10 @@ from services.collector.podcast_index import (
 )
 from services.collector.scheduler import collect_feeds
 from services.worker import main as worker_main
+from services.worker.download_precheck import preflight_download_job
+from services.worker.download_processor import DownloadProcessor
 from services.worker.events import EventPublisher, publisher_from_env
+from services.worker.processors import ProcessorRegistry
 from services.worker.runner import WorkerRunner
 from services.worker.runtime import RuntimeConfig, WorkerRuntime
 from services.worker.storage import LocalFilesystemAudioStore
@@ -50,10 +54,15 @@ logger = logging.getLogger("podcastark.cli")
 
 _LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
 
+# HTTP 客户端库在 INFO 级别会打印完整请求 URL（含查询参数，可能带令牌）→ 统一降为 WARNING。
+_HTTP_LOGGERS = ("httpx", "httpcore", "h11", "urllib3")
+
 
 def _configure_logging(level_name: Optional[str] = None) -> None:
     level = (level_name or os.environ.get("LOG_LEVEL") or "INFO").upper()
     logging.basicConfig(level=getattr(logging, level, logging.INFO), format=_LOG_FORMAT)
+    for name in _HTTP_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 def _out(message: str) -> None:
@@ -252,6 +261,51 @@ def cmd_discover(env: Dict[str, str], *, term: str, max_results: int) -> int:
     return EXIT_OK
 
 
+def cmd_download_one(env: Dict[str, str], *, job_id: str) -> int:
+    """**单 Job** 下载：只读预检 → 原子领取 → 复用 `run_once(only_job_id=...)`。
+
+    - 预检失败（job 不存在/类型或状态不符/未授权/URL 或路径不安全）→ **在领取前退出**，
+      不置 `RUNNING`、不置 `FAILED`（无业务状态变更）。
+    - 领取为原子 CAS；`DOWNLOAD` 领取时**强制校验 Podcast 已授权**，且仅处理该 job。
+    """
+    try:
+        session_factory, engine = session_factory_from_env(env)
+    except Exception as exc:  # noqa: BLE001
+        _out(f"download-one=FAILED reason=数据库不可用：{exc}")
+        return EXIT_DB
+
+    try:
+        with session_factory() as session:
+            precheck = preflight_download_job(session, job_id)
+    finally:
+        engine.dispose()
+
+    if not precheck.ok:
+        _out(f"download-one=REJECTED job_id={job_id} reasons={list(precheck.reasons)}")
+        return EXIT_CONFIG
+    _out(
+        f"download-one=PRECHECK_OK job_id={job_id} episode={precheck.episode_id} "
+        f"podcast={precheck.podcast_id} url={precheck.audio_url_redacted}"
+    )
+
+    session_factory, engine = session_factory_from_env(env)
+    try:
+        store = LocalFilesystemAudioStore(worker_main.resolve_storage_root(env))
+        registry = ProcessorRegistry()
+        registry.register(DownloadProcessor(store))
+        outcome = WorkerRunner(registry).run_once(
+            session_factory, job_types=[JobType.DOWNLOAD], only_job_id=job_id
+        )
+    finally:
+        engine.dispose()
+
+    _out(
+        f"download-one outcome={outcome.status} job_id={outcome.job_id} "
+        f"error={outcome.error or '-'}"
+    )
+    return EXIT_OK if outcome.status == "succeeded" else EXIT_FAILED
+
+
 def _log_outcome(outcome) -> None:
     """结构化执行结果（任务 ID / 结果 / 错误摘要；不记录凭据）。"""
     if outcome.status == "no_task":
@@ -323,6 +377,8 @@ def build_parser() -> argparse.ArgumentParser:
     discover = sub.add_parser("discover", help="Podcast Index 只读发现与预览（不写库）")
     discover.add_argument("--q", required=True, help="搜索关键词")
     discover.add_argument("--max", type=int, default=5, dest="max_results", help="最大结果数（默认 5）")
+    download_one = sub.add_parser("download-one", help="只处理指定的单个 DOWNLOAD 任务（预检+原子领取）")
+    download_one.add_argument("--job-id", required=True, dest="job_id", help="要处理的 DOWNLOAD job id")
     return parser
 
 
@@ -342,6 +398,8 @@ def main(argv=None) -> int:
         return cmd_health(env)
     if args.command == "discover":
         return cmd_discover(env, term=args.q, max_results=args.max_results)
+    if args.command == "download-one":
+        return cmd_download_one(env, job_id=args.job_id)
     return EXIT_CONFIG
 
 

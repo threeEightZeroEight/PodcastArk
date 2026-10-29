@@ -19,6 +19,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from services.api.app.models.episode import Episode, EpisodeStatus
+from services.api.app.models.podcast import Podcast
 from services.api.app.models.processing_job import JobStatus, JobType, ProcessingJob
 
 # 最大失败尝试次数（对齐实现文档"默认 3 次"）。
@@ -89,37 +90,81 @@ def create_job(
     return job
 
 
-def claim_next_job(
-    session: Session, *, job_type: Optional[JobType] = None
-) -> Optional[ProcessingJob]:
-    """领取一个 `PENDING` 或可重试 `RETRYING` 的任务并置 `RUNNING`；无则返回 None。"""
-    stmt = select(ProcessingJob).where(
-        ProcessingJob.status.in_([JobStatus.PENDING, JobStatus.RETRYING])
+def _authorized_download_episodes():
+    """已授权 Podcast 的 Episode id 子查询（仅用于 DOWNLOAD 的授权前置过滤）。"""
+    return (
+        select(Episode.id)
+        .join(Podcast, Podcast.id == Episode.podcast_id)
+        .where(Podcast.allowed_for_processing.is_(True))
     )
+
+
+def _claim_conditions(
+    *, job_type: Optional[JobType], require_authorized: bool, job_id: Optional[str] = None
+):
+    conditions = [ProcessingJob.status.in_([JobStatus.PENDING, JobStatus.RETRYING])]
+    if job_id is not None:
+        conditions.append(ProcessingJob.id == job_id)
     if job_type is not None:
-        stmt = stmt.where(ProcessingJob.job_type == job_type)
-    stmt = stmt.order_by(ProcessingJob.id)
-    job = session.execute(stmt).scalars().first()
-    if job is None:
+        conditions.append(ProcessingJob.job_type == job_type)
+    if require_authorized:
+        # 仅对 DOWNLOAD 语义生效：未授权 Podcast 的任务在**领取阶段**即被跳过
+        conditions.append(ProcessingJob.job_type == JobType.DOWNLOAD)
+        conditions.append(ProcessingJob.episode_id.in_(_authorized_download_episodes()))
+    return conditions
+
+
+def _claim_by_condition(session: Session, conditions) -> Optional[ProcessingJob]:
+    target_id = session.execute(
+        select(ProcessingJob.id).where(*conditions).order_by(ProcessingJob.id).limit(1)
+    ).scalar()
+    if target_id is None:
         return None
-    _set_status(job, JobStatus.RUNNING)
-    job.started_at = _now()
+    # 原子 CAS：仅当仍为 PENDING/RETRYING 时才置 RUNNING（避免并发重复领取）
+    result = session.execute(
+        update(ProcessingJob)
+        .where(
+            ProcessingJob.id == target_id,
+            ProcessingJob.status.in_([JobStatus.PENDING, JobStatus.RETRYING]),
+        )
+        .values(status=JobStatus.RUNNING, started_at=_now())
+    )
+    if result.rowcount != 1:
+        return None
     session.flush()
+    job = session.get(ProcessingJob, target_id)
+    if job is not None:
+        session.refresh(job)  # Core UPDATE 后确保 identity map 读取实际值（status/started_at）
     return job
 
 
-def claim_job_by_id(session: Session, job_id: str) -> Optional[ProcessingJob]:
-    """按**指定 job id** 领取（仅 `PENDING`/`RETRYING` → `RUNNING`）；否则返回 None。
+def claim_next_job(
+    session: Session,
+    *,
+    job_type: Optional[JobType] = None,
+    require_authorized: bool = False,
+) -> Optional[ProcessingJob]:
+    """领取一个 `PENDING`/`RETRYING` 任务并置 `RUNNING`（**原子 CAS**）；无则 None。
 
-    用于**精确隔离**验证：只处理指定任务，绝不领取其他任务。
+    `require_authorized=True` 时**仅**领取 `DOWNLOAD` 且其 Podcast 已授权的任务（未授权任务不被领取）。
     """
-    job = session.get(ProcessingJob, job_id)
-    if job is None or job.status not in (JobStatus.PENDING, JobStatus.RETRYING):
-        return None
-    _set_status(job, JobStatus.RUNNING)
-    job.started_at = _now()
-    session.flush()
-    return job
+    return _claim_by_condition(
+        session, _claim_conditions(job_type=job_type, require_authorized=require_authorized)
+    )
+
+
+def claim_job_by_id(
+    session: Session, job_id: str, *, require_authorized: bool = False
+) -> Optional[ProcessingJob]:
+    """按**指定 job id** 领取（原子 CAS，仅 `PENDING`/`RETRYING` → `RUNNING`）；否则 None。
+
+    用于**精确隔离**（单 Job）：只处理指定任务，绝不领取其他任务。
+    `require_authorized=True` 时，指定 job 若不是已授权 Podcast 的 DOWNLOAD → 不领取（返回 None）。
+    """
+    return _claim_by_condition(
+        session,
+        _claim_conditions(job_type=None, require_authorized=require_authorized, job_id=job_id),
+    )
 
 
 def complete_job(session: Session, job: ProcessingJob) -> ProcessingJob:

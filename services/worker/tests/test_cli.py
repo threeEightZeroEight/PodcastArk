@@ -289,3 +289,19 @@ def test_runtime_returns_immediately_when_stop_preset():
     stop_event.set()  # 模拟 Ctrl+C 已请求退出
     WorkerRuntime(_Runner(), lambda: None, stop_event=stop_event).run()
     assert calls["n"] == 0  # 已请求退出 → 不再领取任务，立即返回
+
+# ---- HTTP 日志脱敏（不输出完整 URL/查询参数）----
+
+def test_http_loggers_silenced_and_query_not_logged(caplog):
+    saved = {name: logging.getLogger(name).level for name in cli._HTTP_LOGGERS}
+    try:
+        cli._configure_logging("INFO")
+        assert logging.getLogger("httpx").level == logging.WARNING
+        assert logging.getLogger("httpcore").level == logging.WARNING
+        with caplog.at_level(logging.INFO):
+            logging.getLogger("httpx").info("GET https://x/audio.mp3?token=TOPSECRET")
+        assert "TOPSECRET" not in caplog.text
+        assert "https://x/audio.mp3" not in caplog.text
+    finally:
+        for name, level in saved.items():
+            logging.getLogger(name).setLevel(level)

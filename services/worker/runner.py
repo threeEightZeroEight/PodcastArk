@@ -147,10 +147,15 @@ class WorkerRunner:
         with session_factory() as session:
             claimed: Optional[ProcessingJob] = None
             if only_job_id is not None:
-                # 精确隔离：仅领取指定 job（且其类型必须已注册），绝不领取其他任务
-                candidate = jobs.claim_job_by_id(session, only_job_id)
-                if candidate is not None and candidate.job_type in candidate_types:
-                    claimed = candidate
+                # 精确隔离：先窥视类型（未注册不领取），再用**原子 CAS** 领取；
+                # DOWNLOAD 要求其 Podcast 已授权（未授权 → 领取失败，不置 RUNNING/不置 FAILED）。
+                peek = session.get(ProcessingJob, only_job_id)
+                if peek is not None and peek.job_type in candidate_types:
+                    claimed = jobs.claim_job_by_id(
+                        session,
+                        only_job_id,
+                        require_authorized=(peek.job_type == JobType.DOWNLOAD),
+                    )
             else:
                 for job_type in candidate_types:
                     claimed = jobs.claim_next_job(session, job_type=job_type)

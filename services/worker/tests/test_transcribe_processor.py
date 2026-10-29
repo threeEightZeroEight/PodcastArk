@@ -175,7 +175,11 @@ def test_download_chains_transcribe_job_atomically(tmp_path):
     store = LocalFilesystemAudioStore(tmp_path)
     registry = ProcessorRegistry()
     registry.register(
-        DownloadProcessor(store, transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"abc")))
+        DownloadProcessor(
+            store,
+            transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"abc")),
+            resolver=lambda host, port: ("93.184.216.34",),  # 离线：避免真实 DNS
+        )
     )
     out = WorkerRunner(registry).run_once(sf, job_types=[JobType.DOWNLOAD])
     assert out.status == "succeeded"
@@ -197,7 +201,11 @@ def test_full_chain_persists_segments_and_transcribed(tmp_path):
     store = LocalFilesystemAudioStore(tmp_path)
     registry = ProcessorRegistry()
     registry.register(
-        DownloadProcessor(store, transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"abc")))
+        DownloadProcessor(
+            store,
+            transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"abc")),
+            resolver=lambda host, port: ("93.184.216.34",),  # 离线：避免真实 DNS
+        )
     )
     registry.register(TranscribeProcessor(store, FakeTranscriber(segment_count=2)))
     runner = WorkerRunner(registry)

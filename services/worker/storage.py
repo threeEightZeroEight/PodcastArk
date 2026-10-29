@@ -15,6 +15,13 @@ from pathlib import Path
 from typing import Iterable, Optional, Protocol, runtime_checkable
 
 
+def _within_root(root, dest) -> bool:
+    """目标路径规范化后是否仍位于音频根目录内（防路径穿越）。"""
+    root_norm = os.path.normpath(os.path.abspath(str(root)))
+    dest_norm = os.path.normpath(os.path.abspath(str(dest)))
+    return dest_norm == root_norm or dest_norm.startswith(root_norm + os.sep)
+
+
 def audio_key(podcast_id: str, episode_id: str, ext: str) -> str:
     """生成约定键 `audio/{podcast_id}/{episode_id}/original.<ext>`。"""
     suffix = ext if ext.startswith(".") else f".{ext}"
@@ -96,6 +103,8 @@ class LocalFilesystemAudioStore:
 
     def save(self, key: str, chunks: Iterable[bytes]) -> StoredRef:
         dest = self.root / key
+        if not _within_root(self.root, dest):
+            raise ValueError("路径越界：目标不在音频根目录内（拒绝写入）")
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_name(f"{dest.name}.part-{uuid.uuid4().hex}")
         size = 0
