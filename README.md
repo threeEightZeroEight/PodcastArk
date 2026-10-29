@@ -2,6 +2,8 @@
 
 基于大数据与多模态智能分析的播客内容发现与语义检索平台。从"发现一档播客"升级到"发现播客中的知识"。
 
+> **新接手开发者请先读 [`docs/development.md`](docs/development.md)**（环境准备、依赖服务、数据库初始化、CLI、端到端验收、故障排查）。
+
 ## 定位
 
 - **核心问题**：内容发现难、信息定位难、知识获取慢、知识关联弱、内容持续增长。
@@ -12,50 +14,71 @@
 
 模块化单体 + 独立 Worker（不拆微服务）：
 
-- `services/api`：FastAPI 模块化单体（唯一在线服务）。
-- `services/collector` / `transcriber` / `analyzer` / `indexer`：数据管线的独立 Worker 进程，经 Kafka 事件 + 共享存储协作。
-- `jobs/spark`：离线批处理（清洗/聚类/趋势/特征/全量重建索引）。
+- `services/api`：FastAPI 单体（在线服务；当前提供**最小只读 API**）。
+- `services/collector` / `services/worker`：采集与数据管线的 Worker（下载 / 转录 / 分析 / 发布事件 / 索引），经 MySQL `processing_jobs` 任务链 + Kafka 事件协作。
+- `jobs/spark`：离线批处理（主题聚类 / 全量索引重建）。
 
 ## 技术栈
 
-- 后端：FastAPI + SQLAlchemy + Elasticsearch + Kafka + MySQL + Redis
-- 前端：Vue3 + TypeScript + Pinia + ECharts + Cytoscape + wavesurfer.js
-- 转写：faster-whisper + FFmpeg
-- 检索：ES `keyword / semantic / hybrid`（hybrid = BM25 + kNN + RRF）
-- Embedding：BGE-M3，1024 维
+- 后端：FastAPI + SQLAlchemy + MySQL + Kafka + Elasticsearch（客户端 `elasticsearch 9.5.1`）
+- 转写：**faster-whisper**（本地推理；Windows 下经 PyAV 解码，`av<19`）
+- 检索：ES `keyword / semantic / hybrid`（规划中；当前索引为 `keyword` + `dense_vector` 映射）
+- Embedding：当前为**规则式哈希词袋向量**（1024 维）——**非语义模型**；语义模型（如 BGE-M3）为后续项
+- 前端：**未包含在本仓库**（规划为 Vue3）
 
-## 决策基线（§12，Phase 0 锁定）
+## 决策基线（Phase 0 锁定）
 
 | 决策 | 默认值 |
 | --- | --- |
-| 语言 | 中文（IK 分词） |
-| Embedding | `BAAI/bge-m3`，1024 维 |
-| LLM | OpenAI 兼容接口（DeepSeek/Qwen/Ollama） |
-| Whisper/GPU | 无 GPU 用 `small`/`base`，先测速 |
+| 语言 | 中文（ES 用 **IK 分词**） |
+| Embedding | 目标 `BAAI/bge-m3`（1024 维）；当前实现为规则式向量 |
+| LLM | OpenAI 兼容接口（DeepSeek/Qwen/Ollama）；当前未接入（claims/summary 为规则式） |
+| Whisper/GPU | 无 GPU 用 `small`/`base`（本机 `small` 已验证） |
 | 规模 | 原型 10–20 集，第一版 100–300 集 |
 
 ## 目录结构
 
 ```
-packages/contracts/   契约层（openapi.yaml / events/*.json / models.py / types.ts）
-services/             api（单体）+ collector/transcriber/analyzer/indexer（Worker）
-jobs/spark/           离线批处理
-apps/web/             Vue3 前端
-infra/                docker-compose + mysql/es/kafka 配置
-docs/                 设计文档（design/）与生成文档（generated/）
+services/api/        FastAPI + ORM + Alembic 迁移（services/api/alembic）
+services/collector/  RSS 采集、Podcast Index 只读发现
+services/worker/     Worker（Runner/下载/转录/分析/事件/索引）；services/cli.py 为统一入口
+jobs/spark/          离线批处理（topic_clustering / index_builder / topic_publication）
+scripts/             运维与验收脚本（verify_e2e.py）
+packages/contracts/  契约层（openapi.yaml / events/*.json / models.py / types.ts）
+infra/               docker-compose + mysql/es/kafka 参考配置
+docs/                设计文档与 docs/development.md（开发交接）
+data/                运行时数据（音频、Whisper 模型缓存）——**已 gitignore**
 ```
 
-## 快速开始
+## 快速开始（Windows 本地）
 
-```bash
-cp .env.example .env
-docker compose -f infra/docker-compose.yml up -d
+```powershell
+# 0) 前置：Python 3.12 + uv、Java 17/21、MySQL 8、Kafka 3.9、Elasticsearch 9.5.1(+IK)
+git clone <repo> ; cd PodcastArk
+uv sync --frozen
+
+# 1) 配置（不提交）：复制并填写 .env
+Copy-Item .env.example .env      # 填 DATABASE_URL / KAFKA_BOOTSTRAP / ES_URL
+
+# 2) 建库 + 迁移
+mysql -h 127.0.0.1 -u <user> -p -e "CREATE DATABASE podcastark CHARACTER SET utf8mb4;"
+cd services/api ; uv run alembic upgrade head ; cd ../..
+
+# 3) 启动依赖服务：MySQL → Kafka → Elasticsearch（端口 3306 / 9092 / 9200）
+
+# 4) 自检
+uv run python -m services.cli check
+uv run python -m services.cli health
+
+# 5) 端到端验收（只读、可重复）
+uv run python scripts/verify_e2e.py            # 期望 RESULT=ALL_PASS
 ```
 
-见 `docs/PodcastArk 具体实现文档.md` 获取完整实现计划、状态机、数据模型与分阶段路线。
+完整环境/服务/配置/故障排查见 **[`docs/development.md`](docs/development.md)**；实现计划、状态机、数据模型见 [`docs/PodcastArk 具体实现文档.md`](docs/PodcastArk%20具体实现文档.md)。
 
 ## 约束（实现自查）
 
 - 推荐结果必须带 `reason`；观点必须带原文证据 + 来源时间戳，证据不足返回 `insufficient_evidence=true`。
 - 真实数据只来自转写，LLM 仅抽取/组织，不编造；Mock 用 `X-Mock` 头标识。
 - 事件 payload 轻量化（向量/全文不入 Kafka）。
+- **授权门禁**：未授权 Feed（`allowed_for_processing=0`）的任务不得下载/处理；单条验证请用 `download-one`。
