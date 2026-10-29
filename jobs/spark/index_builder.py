@@ -103,8 +103,8 @@ def rebuild_indexes(
     if buffer:
         client.bulk_index(segment_physical, buffer)
 
-    actual_episodes = len(client.documents(episode_physical))
-    actual_segments = len(client.documents(segment_physical))
+    actual_episodes = client.documents_count(episode_physical)
+    actual_segments = client.documents_count(segment_physical)
     if actual_episodes != expected_episodes or actual_segments != expected_segments:
         raise IndexRebuildError(
             "全量重建校验失败："

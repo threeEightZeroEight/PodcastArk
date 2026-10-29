@@ -81,6 +81,10 @@ class SearchIndexClient(Protocol):
     def resolve_alias(self, name: str) -> str:
         ...
 
+    def documents_count(self, index: str) -> int:
+        """物理索引的文档数（真实 ES 用 `count` API；Fake 为内存计数）。"""
+        ...
+
 
 class FakeSearchIndexClient:
     """离线内存实现：文档按 id 覆盖（幂等）、别名切换记录为单次请求。"""
@@ -121,6 +125,9 @@ class FakeSearchIndexClient:
 
     def documents(self, index: str) -> Dict:
         return self.indices.get(index, {}).get("docs", {})
+
+    def documents_count(self, index: str) -> int:
+        return len(self.indices.get(index, {}).get("docs", {}))
 
 
 # ---------------------------------------------------------------------------

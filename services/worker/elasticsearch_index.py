@@ -67,3 +67,10 @@ class ElasticsearchIndexClient:
             return next(iter(result.keys())) if result else name
         except Exception:  # noqa: BLE001 - 别名不存在 → 视为未建立
             return name
+    def documents_count(self, index: str) -> int:
+        """物理索引文档数：先 `refresh` 确保可见，再用 `_count`（供重建校验）。"""
+        try:
+            self._client.indices.refresh(index=index)
+            return int(self._client.count(index=index)["count"])
+        except Exception as exc:  # noqa: BLE001
+            raise SearchIndexError(f"ES 计数失败：{type(exc).__name__}") from exc
