@@ -513,3 +513,93 @@ def topic_opinions(topic_id: str) -> Dict:
         "insufficient_evidence_reason": None if has_evidence else "INSUFFICIENT_CLAIMS",
         "stances": stances,
     }
+
+_GRAPH_SEGMENT_LIMIT = 50
+
+
+@app.get("/topics/{topic_id}/graph")
+def topic_graph(topic_id: str, depth: int = 2) -> Dict:
+    """主题知识图谱（对齐 `openapi.yaml` `GraphData`）。
+
+    依契约 `GraphNodeType`/`GraphEdgeType` 构图：TOPIC -MENTIONS-> SEGMENT
+    -FROM_EPISODE-> EPISODE（`depth>=2` 时 EPISODE -RELATED_TO-> PODCAST）。
+    段落按 `score` 降序取前 50（防超大图）。topic 不存在 → 404。只读。
+    """
+    depth = max(1, min(depth, 3))
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            topic = session.execute(
+                text("SELECT id, name FROM topics WHERE id = :t"), {"t": topic_id}
+            ).fetchone()
+            if topic is None:
+                raise HTTPException(status_code=404, detail="topic 不存在")
+            active = session.execute(
+                text("SELECT release_id FROM topic_active_release WHERE id = 'current'")
+            ).scalar()
+            seg_rows = session.execute(
+                text(
+                    "SELECT st.segment_id, st.score, s.episode_id, s.text "
+                    "FROM segment_topics st JOIN segments s ON s.id = st.segment_id "
+                    "WHERE st.topic_id = :t AND st.release_id = :rel "
+                    "ORDER BY st.score DESC LIMIT :limit"
+                ),
+                {"t": topic_id, "rel": active, "limit": _GRAPH_SEGMENT_LIMIT},
+            ).fetchall()
+            episode_ids = sorted({row.episode_id for row in seg_rows if row.episode_id})
+            ep_rows = []
+            if episode_ids:
+                ep_rows = session.execute(
+                    text(
+                        "SELECT id, podcast_id, title FROM episodes WHERE id IN :ids"
+                    ).bindparams(bindparam("ids", expanding=True)),
+                    {"ids": episode_ids},
+                ).fetchall()
+            podcast_rows = []
+            if depth >= 2 and ep_rows:
+                pod_ids = sorted({row.podcast_id for row in ep_rows if row.podcast_id})
+                if pod_ids:
+                    podcast_rows = session.execute(
+                        text("SELECT id, title FROM podcasts WHERE id IN :ids").bindparams(
+                            bindparam("ids", expanding=True)
+                        ),
+                        {"ids": pod_ids},
+                    ).fetchall()
+    finally:
+        engine.dispose()
+
+    nodes: List[Dict] = [
+        {"id": topic.id, "label": topic.name, "type": "TOPIC", "score": None}
+    ]
+    edges: List[Dict] = []
+    for row in seg_rows:
+        score = float(row.score) if row.score is not None else None
+        nodes.append(
+            {
+                "id": row.segment_id,
+                "label": (row.text or "")[:80],
+                "type": "SEGMENT",
+                "score": score,
+            }
+        )
+        edges.append(
+            {"source": topic.id, "target": row.segment_id, "type": "MENTIONS", "weight": score}
+        )
+    for row in ep_rows:
+        nodes.append({"id": row.id, "label": row.title, "type": "EPISODE", "score": None})
+    seen_episode_edges = set()
+    for row in seg_rows:
+        if row.episode_id and row.segment_id not in seen_episode_edges:
+            seen_episode_edges.add(row.segment_id)
+            edges.append(
+                {"source": row.segment_id, "target": row.episode_id, "type": "FROM_EPISODE", "weight": None}
+            )
+    if depth >= 2:
+        for row in podcast_rows:
+            nodes.append({"id": row.id, "label": row.title, "type": "PODCAST", "score": None})
+        for row in ep_rows:
+            if row.podcast_id:
+                edges.append(
+                    {"source": row.id, "target": row.podcast_id, "type": "RELATED_TO", "weight": None}
+                )
+    return {"nodes": nodes, "edges": edges}

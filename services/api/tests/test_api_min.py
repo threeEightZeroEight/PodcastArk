@@ -202,3 +202,24 @@ def test_topic_opinions_insufficient(tmp_path, monkeypatch):
 def test_topic_opinions_404(tmp_path, monkeypatch):
     _prepare(tmp_path, monkeypatch)
     assert TestClient(api_main.app).get("/topics/missing/opinions").status_code == 404
+
+def test_topic_graph(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    _add_topic_with_claim(tmp_path, monkeypatch)  # 建立 topic t1
+    client = TestClient(api_main.app)
+    body = client.get("/topics/t1/graph").json()
+    types = {n["type"] for n in body["nodes"]}
+    assert {"TOPIC", "SEGMENT", "EPISODE", "PODCAST"} <= types
+    assert any(
+        e["type"] == "MENTIONS" and e["source"] == "t1" and e["target"] == "s1"
+        for e in body["edges"]
+    )
+    assert any(e["type"] == "FROM_EPISODE" and e["target"] == "ep1" for e in body["edges"])
+    assert any(e["type"] == "RELATED_TO" and e["target"] == "pod" for e in body["edges"])
+    d1 = client.get("/topics/t1/graph", params={"depth": 1}).json()
+    assert not any(n["type"] == "PODCAST" for n in d1["nodes"])
+
+
+def test_topic_graph_404(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    assert TestClient(api_main.app).get("/topics/missing/graph").status_code == 404
