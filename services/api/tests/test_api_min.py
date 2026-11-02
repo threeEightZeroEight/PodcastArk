@@ -155,3 +155,49 @@ def test_admin_retry_job(tmp_path, monkeypatch):
     assert row.status == "PENDING" and row.retry_count == 0 and row.error is None
     assert client.post("/admin/jobs/js/retry").status_code == 409
     assert client.post("/admin/jobs/missing/retry").status_code == 404
+
+def _add_topic_with_claim(tmp_path, monkeypatch, *, topic_id="t1", name="ai", stance="SUPPORT"):
+    import os as _os
+
+    engine = create_engine(_os.environ["DATABASE_URL"])
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO topics (id, name, release_id) VALUES (:i, :n, 'rel1')"),
+            {"i": topic_id, "n": name},
+        )
+        if stance is not None:
+            conn.execute(
+                text(
+                    "INSERT INTO claims (id, segment_id, stance, claim_text, "
+                    "evidence_text, confidence) VALUES ('c1','s1',:s,'ct','et',0.9)"
+                ),
+                {"s": stance},
+            )
+    engine.dispose()
+
+
+def test_topic_opinions_grouped(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    _add_topic_with_claim(tmp_path, monkeypatch, stance="SUPPORT")
+    body = TestClient(api_main.app).get("/topics/t1/opinions").json()
+    assert body["topic_id"] == "t1" and body["topic_name"] == "ai"
+    assert body["insufficient_evidence"] is False
+    assert len(body["stances"]) == 1
+    group = body["stances"][0]
+    assert group["stance"] == "SUPPORT" and len(group["claims"]) == 1
+    claim = group["claims"][0]
+    assert claim["claim_id"] == "c1" and claim["jump_url"] == "/episode/ep1?t=0"
+
+
+def test_topic_opinions_insufficient(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    _add_topic_with_claim(tmp_path, monkeypatch, topic_id="t2", name="x", stance=None)
+    body = TestClient(api_main.app).get("/topics/t2/opinions").json()
+    assert body["insufficient_evidence"] is True
+    assert body["insufficient_evidence_reason"] == "INSUFFICIENT_CLAIMS"
+    assert body["stances"] == []
+
+
+def test_topic_opinions_404(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    assert TestClient(api_main.app).get("/topics/missing/opinions").status_code == 404

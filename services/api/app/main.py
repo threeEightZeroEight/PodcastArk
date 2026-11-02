@@ -25,6 +25,7 @@ from services.worker.search_query import (
     build_knn_search_params,
     build_segment_search_params,
     group_by_episode,
+    jump_url,
     parse_search_response,
     rrf_fuse,
 )
@@ -438,3 +439,75 @@ def admin_retry_job(job_id: str) -> Dict:
         return {"job_id": job_id, "status": "PENDING"}
     finally:
         engine.dispose()
+
+_STANCE_ORDER = ["SUPPORT", "OPPOSE", "NEUTRAL", "MIXED"]
+
+
+@app.get("/topics/{topic_id}/opinions")
+def topic_opinions(topic_id: str) -> Dict:
+    """主题观点对比（对齐 `openapi.yaml` `OpinionResponse`）。
+
+    数据来源：`claims`（Analyzer **规则式**抽取，能力边界见 `rule_analyzers`），按 `stance`
+    分组（顺序 SUPPORT/OPPOSE/NEUTRAL/MIXED）。无 claims → `insufficient_evidence=true`
+    且 `reason=INSUFFICIENT_CLAIMS`。主题不存在 → 404。只读。
+    """
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            topic = session.execute(
+                text("SELECT id, name FROM topics WHERE id = :t"), {"t": topic_id}
+            ).fetchone()
+            if topic is None:
+                raise HTTPException(status_code=404, detail="topic 不存在")
+            active = session.execute(
+                text("SELECT release_id FROM topic_active_release WHERE id = 'current'")
+            ).scalar()
+            rows = session.execute(
+                text(
+                    "SELECT c.id, c.segment_id, s.episode_id, c.stance, c.claim_text, "
+                    "c.evidence_text, c.confidence, s.start_ms, s.end_ms, e.title AS episode_title "
+                    "FROM segment_topics st "
+                    "JOIN segments s ON s.id = st.segment_id "
+                    "JOIN claims c ON c.segment_id = s.id "
+                    "JOIN episodes e ON e.id = s.episode_id "
+                    "WHERE st.topic_id = :t AND st.release_id = :rel ORDER BY c.confidence DESC"
+                ),
+                {"t": topic_id, "rel": active},
+            ).fetchall()
+    finally:
+        engine.dispose()
+
+    grouped: Dict[str, List[Dict]] = {}
+    for row in rows:
+        stance = row.stance or "NEUTRAL"
+        grouped.setdefault(stance, []).append(
+            {
+                "claim_id": row.id,
+                "claim_text": row.claim_text,
+                "evidence_text": row.evidence_text,
+                "stance": stance,
+                "confidence": float(row.confidence) if row.confidence is not None else 0.0,
+                "segment_id": row.segment_id,
+                "episode_title": row.episode_title,
+                "start_ms": int(row.start_ms or 0),
+                "end_ms": int(row.end_ms or 0),
+                "jump_url": jump_url(row.episode_id, int(row.start_ms or 0)),
+            }
+        )
+    stances = [
+        {
+            "stance": stance,
+            "summary": f"{len(grouped[stance])} 条主张（规则式抽取）",
+            "claims": grouped[stance],
+        }
+        for stance in _STANCE_ORDER
+        if stance in grouped
+    ]
+    has_claims = bool(rows)
+    return {
+        "topic_id": topic.id,
+        "topic_name": topic.name,
+        "insufficient_evidence": not has_claims,
+        "insufficient_evidence_reason": None if has_claims else "INSUFFICIENT_CLAIMS",
+        "stances": stances,
+    }
