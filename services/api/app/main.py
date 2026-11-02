@@ -2,6 +2,7 @@
 
 - 复用 `session_factory_from_env`（进程级 `DATABASE_URL`）；只读 `SELECT`。
 - 端点：`/health`（迁移版本）、`/episodes`（列表，可按 `podcast_id` 过滤）、
+  `/episodes/{episode_id}`（单集元数据）、`/episodes/{episode_id}/transcript`（转写段落）、
   `/episodes/{episode_id}/segments`（含当前有效 release 的 topic_ids）、
   `/search`（ES `segment_index` 别名）：`keyword`（BM25）、`semantic`（BGE-M3 + knn）、
   `hybrid`（keyword + semantic 的 RRF 融合）。
@@ -236,3 +237,77 @@ def search(
     if group_by == "episode":
         payload["groups"] = group_by_episode(items)
     return payload
+
+def _iso(value) -> Optional[str]:
+    if value is None:
+        return None
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
+@app.get("/episodes/{episode_id}")
+def get_episode(episode_id: str) -> Dict:
+    """单集元数据（对齐 `openapi.yaml` `Episode`）。不存在 → 404。只读。"""
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            row = session.execute(
+                text(
+                    "SELECT e.id, e.podcast_id, e.title, e.description, e.audio_url, "
+                    "e.duration_sec, e.published_at, e.status, "
+                    "p.title AS podcast_title, p.image_url AS cover_url "
+                    "FROM episodes e LEFT JOIN podcasts p ON p.id = e.podcast_id "
+                    "WHERE e.id = :e"
+                ),
+                {"e": episode_id},
+            ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="episode 不存在")
+        return {
+            "episode_id": row.id,
+            "podcast_id": row.podcast_id,
+            "title": row.title,
+            "description": row.description,
+            "audio_url": row.audio_url,
+            "duration_sec": row.duration_sec,
+            "published_at": _iso(row.published_at),
+            "status": row.status,
+            "podcast_title": row.podcast_title,
+            "cover_url": row.cover_url,
+        }
+    finally:
+        engine.dispose()
+
+
+@app.get("/episodes/{episode_id}/transcript")
+def episode_transcript(episode_id: str, limit: int = 500) -> Dict:
+    """单集转写段落（对齐 `openapi.yaml` `TranscriptResponse`）。不存在 → 404。只读。"""
+    limit = max(1, min(limit, 5000))
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            exists = session.execute(
+                text("SELECT id FROM episodes WHERE id = :e"), {"e": episode_id}
+            ).scalar()
+            if exists is None:
+                raise HTTPException(status_code=404, detail="episode 不存在")
+            rows = session.execute(
+                text(
+                    "SELECT id, start_ms, end_ms, text FROM segments "
+                    "WHERE episode_id = :e ORDER BY start_ms LIMIT :limit"
+                ),
+                {"e": episode_id, "limit": limit},
+            ).fetchall()
+        return {
+            "episode_id": episode_id,
+            "segments": [
+                {
+                    "segment_id": row.id,
+                    "start_ms": row.start_ms,
+                    "end_ms": row.end_ms,
+                    "text": row.text,
+                }
+                for row in rows
+            ],
+        }
+    finally:
+        engine.dispose()

@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
 from services.api.app import main as api_main
+from services.api.app import models as _models  # noqa: F401  导入即注册 ORM 到 Base.metadata
 from services.api.app.db.base import Base
 
 
@@ -57,3 +58,32 @@ def test_health_degraded_without_database_url(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     body = TestClient(api_main.app).get("/health").json()
     assert body["status"] == "degraded"
+
+def test_get_episode_ok(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    body = TestClient(api_main.app).get("/episodes/ep1").json()
+    assert body["episode_id"] == "ep1"
+    assert body["podcast_id"] == "pod"
+    assert body["status"] == "ANALYZING"
+    assert body["podcast_title"] == "P"
+    assert body["published_at"] is None
+
+
+def test_get_episode_404(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    assert TestClient(api_main.app).get("/episodes/missing").status_code == 404
+
+
+def test_episode_transcript_ok(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    body = TestClient(api_main.app).get("/episodes/ep1/transcript").json()
+    assert body["episode_id"] == "ep1"
+    assert len(body["segments"]) == 1
+    seg = body["segments"][0]
+    assert seg["segment_id"] == "s1" and seg["text"] == "hello"
+    assert seg["start_ms"] == 0 and seg["end_ms"] == 1000
+
+
+def test_episode_transcript_404(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    assert TestClient(api_main.app).get("/episodes/missing/transcript").status_code == 404
