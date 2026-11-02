@@ -407,3 +407,34 @@ def admin_stats() -> Dict:
         "metadata_index_delay_sec": 0,
         "full_index_delay_sec": 0,
     }
+
+@app.post("/admin/jobs/{job_id}/retry")
+def admin_retry_job(job_id: str) -> Dict:
+    """重试单个**失败**任务：`FAILED → PENDING`（对齐 `openapi.yaml` `JobRetryResponse`）。
+
+    仅允许 `FAILED`（其他状态 409，不存在 404），重置 `retry_count`/`error`/时间戳。
+    这是本项目唯一的**写**端点，范围严格限定为单个 job 状态复位。
+    """
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            row = session.execute(
+                text("SELECT status FROM processing_jobs WHERE id = :j"), {"j": job_id}
+            ).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail="job 不存在")
+            if row.status != "FAILED":
+                raise HTTPException(
+                    status_code=409, detail=f"仅 FAILED 可重试，当前状态={row.status}"
+                )
+            session.execute(
+                text(
+                    "UPDATE processing_jobs SET status = 'PENDING', retry_count = 0, "
+                    "error = NULL, started_at = NULL, finished_at = NULL WHERE id = :j"
+                ),
+                {"j": job_id},
+            )
+            session.commit()
+        return {"job_id": job_id, "status": "PENDING"}
+    finally:
+        engine.dispose()

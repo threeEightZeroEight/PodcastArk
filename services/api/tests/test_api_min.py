@@ -125,3 +125,33 @@ def test_admin_stats_counts(tmp_path, monkeypatch):
     assert body["segments"] == 1
     assert body["indexed_segments"] == 0
     assert body["processing_jobs"] == {}
+
+def test_admin_retry_job(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    engine = create_engine(os.environ["DATABASE_URL"])
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO processing_jobs (id, episode_id, job_type, status, retry_count, error) "
+                "VALUES ('jf','ep1','DOWNLOAD','FAILED',3,'boom')"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO processing_jobs (id, episode_id, job_type, status, retry_count) "
+                "VALUES ('js','ep1','INDEX','SUCCESS',0)"
+            )
+        )
+    engine.dispose()
+    client = TestClient(api_main.app)
+    r = client.post("/admin/jobs/jf/retry")
+    assert r.status_code == 200 and r.json() == {"job_id": "jf", "status": "PENDING"}
+    engine = create_engine(os.environ["DATABASE_URL"])
+    with engine.begin() as conn:
+        row = conn.execute(
+            text("SELECT status, retry_count, error FROM processing_jobs WHERE id='jf'")
+        ).fetchone()
+    engine.dispose()
+    assert row.status == "PENDING" and row.retry_count == 0 and row.error is None
+    assert client.post("/admin/jobs/js/retry").status_code == 409
+    assert client.post("/admin/jobs/missing/retry").status_code == 404
