@@ -125,6 +125,26 @@ def test_admin_stats_counts(tmp_path, monkeypatch):
     assert body["segments"] == 1
     assert body["indexed_segments"] == 0
     assert body["processing_jobs"] == {}
+    assert body["metadata_index_delay_sec"] == 0
+    assert body["full_index_delay_sec"] == 0
+
+
+def test_admin_stats_index_delays(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    monkeypatch.delenv("ES_URL", raising=False)
+    engine = create_engine(os.environ["DATABASE_URL"])
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE episodes SET created_at='2022-03-18 12:00:00', "
+                "metadata_indexed_at='2022-03-18 12:01:00', "
+                "full_indexed_at='2022-03-18 12:02:00' WHERE id='ep1'"
+            )
+        )
+    engine.dispose()
+    body = TestClient(api_main.app).get("/admin/stats").json()
+    assert body["metadata_index_delay_sec"] == 60
+    assert body["full_index_delay_sec"] == 120
 
 def test_admin_retry_job(tmp_path, monkeypatch):
     _prepare(tmp_path, monkeypatch)

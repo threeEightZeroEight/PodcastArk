@@ -370,8 +370,10 @@ def admin_jobs(
 def admin_stats() -> Dict:
     """数据中心统计（对齐 `openapi.yaml` `AdminStats`）。只读。
 
-    `indexed_segments` 优先取 ES `segment_index` 真实计数；`search_latency_p95_ms` 与
-    index-delay 暂**无采样/无时间戳聚合**，如实返回 0（不作为伪造测量值）。
+    - `indexed_segments`：优先取 ES `segment_index` 真实计数（ES 不可用则 0）。
+    - `metadata_index_delay_sec` / `full_index_delay_sec`：真实计算 `avg(indexed_at - created_at)`
+      （规格 §R1：元数据/片段两阶段索引）。
+    - `search_latency_p95_ms`：暂无延迟采样存储 → 0（如实，不伪造测量值）。
     """
     session_factory, engine = _open()
     try:
@@ -388,6 +390,12 @@ def admin_stats() -> Dict:
             job_rows = session.execute(
                 text("SELECT status, COUNT(*) AS c FROM processing_jobs GROUP BY status")
             ).fetchall()
+            delay_rows = session.execute(
+                text(
+                    "SELECT created_at, metadata_indexed_at, full_indexed_at FROM episodes "
+                    "WHERE metadata_indexed_at IS NOT NULL"
+                )
+            ).fetchall()
     finally:
         engine.dispose()
 
@@ -401,6 +409,16 @@ def admin_stats() -> Dict:
             indexed = int(ElasticsearchIndexClient(es_url).documents_count(SEGMENT_INDEX_ALIAS))
         except Exception:  # noqa: BLE001 - ES 不可用时不计入，不冒充
             indexed = 0
+    meta_delays: List[float] = []
+    full_delays: List[float] = []
+    for row in delay_rows:
+        created = _parse_dt(row.created_at)
+        meta = _parse_dt(row.metadata_indexed_at)
+        full = _parse_dt(row.full_indexed_at)
+        if created is not None and meta is not None:
+            meta_delays.append(max(0.0, (meta - created).total_seconds()))
+        if created is not None and full is not None:
+            full_delays.append(max(0.0, (full - created).total_seconds()))
     return {
         "podcasts": int(counts.podcasts),
         "episodes": int(counts.episodes),
@@ -409,8 +427,8 @@ def admin_stats() -> Dict:
         "indexed_segments": indexed,
         "processing_jobs": jobs,
         "search_latency_p95_ms": 0,
-        "metadata_index_delay_sec": 0,
-        "full_index_delay_sec": 0,
+        "metadata_index_delay_sec": int(sum(meta_delays) / len(meta_delays)) if meta_delays else 0,
+        "full_index_delay_sec": int(sum(full_delays) / len(full_delays)) if full_delays else 0,
     }
 
 @app.post("/admin/jobs/{job_id}/retry")
