@@ -732,3 +732,42 @@ def generate_playlist(payload: Dict) -> Dict:
         "total_duration_min": int(total_min),
         "items": items,
     }
+
+@app.get("/recommendations/home")
+def recommendations_home(user_id: Optional[str] = None, limit: int = 10) -> Dict:
+    """首页推荐（对齐 `openapi.yaml` `RecommendationResponse`；规格 §7.3）。
+
+    规格在有用户行为时用 `0.5·content_sim + 0.3·user_topic_weight + 0.2·quality_score`；
+    **当前无用户行为存储** → 一律走**冷启动**：返回最新已索引 episode 分区，
+    `reason` 明确标注"最新上线（冷启动）"，不伪造个性化。只读。
+    """
+    limit = max(1, min(limit, 50))
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            rows = session.execute(
+                text(
+                    "SELECT e.id, e.title, p.title AS podcast_title "
+                    "FROM episodes e JOIN podcasts p ON p.id = e.podcast_id "
+                    "WHERE e.status = 'INDEXED' "
+                    "ORDER BY e.published_at DESC, e.id LIMIT :limit"
+                ),
+                {"limit": limit},
+            ).fetchall()
+    finally:
+        engine.dispose()
+    items = [
+        {
+            "item_type": "EPISODE",
+            "episode_id": row.id,
+            "segment_id": None,
+            "title": row.title,
+            "reason": "最新上线（冷启动）",
+            "score": 1.0,
+            "start_ms": None,
+            "end_ms": None,
+            "jump_url": f"/episode/{row.id}",
+        }
+        for row in rows
+    ]
+    return {"sections": [{"type": "LATEST_EPISODES", "title": "最新上线", "items": items}]}

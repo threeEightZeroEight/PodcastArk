@@ -305,3 +305,16 @@ def test_playlist_generate_validation(monkeypatch):
         client.post("/playlists/generate", json={"goal": "x", "duration_min": 0}).status_code
         == 422
     )
+
+def test_recommendations_home_cold_start(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    engine = create_engine(os.environ["DATABASE_URL"])
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE episodes SET status='INDEXED' WHERE id='ep1'"))
+    engine.dispose()
+    body = TestClient(api_main.app).get("/recommendations/home").json()
+    assert body["sections"][0]["type"] == "LATEST_EPISODES"
+    item = body["sections"][0]["items"][0]
+    assert item["episode_id"] == "ep1" and item["item_type"] == "EPISODE"
+    assert item["jump_url"] == "/episode/ep1"
+    assert "冷启动" in item["reason"]
