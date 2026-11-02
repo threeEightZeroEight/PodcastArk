@@ -318,3 +318,27 @@ def test_recommendations_home_cold_start(tmp_path, monkeypatch):
     assert item["episode_id"] == "ep1" and item["item_type"] == "EPISODE"
     assert item["jump_url"] == "/episode/ep1"
     assert "冷启动" in item["reason"]
+
+def test_qa_ask_degrades_with_citations(monkeypatch):
+    hits = [_hit("s1", 0, 60000)]
+    monkeypatch.setattr(api_main, "_open_search_client", lambda: _fake_search_client(hits))
+    monkeypatch.setattr(api_main, "_open_query_embedder", _fake_embedder)
+    body = TestClient(api_main.app).post("/qa/ask", json={"question": "what is python"}).json()
+    assert body["insufficient_evidence"] is True
+    assert body["insufficient_evidence_reason"] == "LOW_CONFIDENCE"
+    assert body["answer"] == "" and body["confidence"] == 0.0
+    assert body["citations"][0]["segment_id"] == "s1"
+    assert body["citations"][0]["jump_url"].startswith("/episode/ep1")
+
+
+def test_qa_ask_no_citations(monkeypatch):
+    monkeypatch.setattr(api_main, "_open_search_client", lambda: _fake_search_client([]))
+    monkeypatch.setattr(api_main, "_open_query_embedder", _fake_embedder)
+    body = TestClient(api_main.app).post("/qa/ask", json={"question": "x"}).json()
+    assert body["insufficient_evidence_reason"] == "NO_CITATIONS" and body["citations"] == []
+
+
+def test_qa_ask_validation(monkeypatch):
+    monkeypatch.setattr(api_main, "_open_search_client", lambda: _fake_search_client([]))
+    monkeypatch.setattr(api_main, "_open_query_embedder", _fake_embedder)
+    assert TestClient(api_main.app).post("/qa/ask", json={"question": ""}).status_code == 422

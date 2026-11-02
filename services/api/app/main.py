@@ -771,3 +771,55 @@ def recommendations_home(user_id: Optional[str] = None, limit: int = 10) -> Dict
         for row in rows
     ]
     return {"sections": [{"type": "LATEST_EPISODES", "title": "最新上线", "items": items}]}
+
+_QA_DEFAULT_TOP_K = 8
+
+
+@app.post("/qa/ask")
+def qa_ask(payload: Dict) -> Dict:
+    """有来源问答（对齐 `openapi.yaml` `QAResponse`；规格 §7.5）。
+
+    以 `question` 语义检索取**真实引用**（citations）。**当前未配置 LLM provider** →
+    按规格"无 LLM key 降级"：`answer=""`、`confidence=0.0`、`insufficient_evidence=true`，
+    reason 优先级 `NO_CITATIONS > LOW_CONFIDENCE`（无引用为前者）。**不伪造答案**。
+    接入真实 LLM（需 API key）后可生成带引用答案。
+    """
+    question = (payload.get("question") or "").strip()
+    top_k = payload.get("top_k")
+    if not question:
+        raise HTTPException(status_code=422, detail="question 不能为空")
+    if not isinstance(top_k, int) or top_k < 1:
+        top_k = _QA_DEFAULT_TOP_K
+
+    client = _open_search_client()
+    vector = _open_query_embedder().embed_queries([question])[0]
+    try:
+        parsed = parse_search_response(
+            client.search(
+                SEGMENT_INDEX_ALIAS, build_knn_search_params(vector, size=min(top_k, 50))
+            ),
+            mode="semantic",
+        )
+    except SearchIndexError as exc:
+        raise HTTPException(status_code=503, detail=f"检索后端不可用：{exc}") from exc
+    except AnalyzerError as exc:
+        raise HTTPException(status_code=503, detail=f"embedding 不可用：{exc}") from exc
+
+    citations = [
+        {
+            "segment_id": hit["segment_id"],
+            "episode_title": hit.get("episode_title", ""),
+            "start_ms": int(hit.get("start_ms") or 0),
+            "end_ms": int(hit.get("end_ms") or 0),
+            "jump_url": hit.get("jump_url", ""),
+        }
+        for hit in parsed["items"]
+    ]
+    reason = "LOW_CONFIDENCE" if citations else "NO_CITATIONS"
+    return {
+        "answer": "",
+        "confidence": 0.0,
+        "insufficient_evidence": True,
+        "insufficient_evidence_reason": reason,
+        "citations": citations,
+    }
