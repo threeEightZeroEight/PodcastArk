@@ -34,6 +34,9 @@ class RuntimeConfig:
     @classmethod
     def from_env(cls, env: Optional[Dict[str, str]] = None) -> "RuntimeConfig":
         source = env if env is not None else os.environ
+        # 注意：@dataclass(slots=True) 下 `cls.<field>` 返回 slot 描述符而非默认值，
+        # 故用实例属性读取真实默认值（否则缺省环境变量时会传入 member_descriptor）。
+        defaults = cls()
 
         def _num(name: str, default: float) -> float:
             raw = source.get(name)
@@ -54,13 +57,13 @@ class RuntimeConfig:
                 raise ValueError(f"环境变量 {name} 必须是整数：{raw!r}") from exc
 
         return cls(
-            idle_interval_seconds=_num("WORKER_IDLE_INTERVAL_SEC", cls.idle_interval_seconds),
+            idle_interval_seconds=_num("WORKER_IDLE_INTERVAL_SEC", defaults.idle_interval_seconds),
             stale_scan_interval_seconds=_num(
-                "WORKER_STALE_SCAN_INTERVAL_SEC", cls.stale_scan_interval_seconds
+                "WORKER_STALE_SCAN_INTERVAL_SEC", defaults.stale_scan_interval_seconds
             ),
-            staleness_seconds=_num("WORKER_STALENESS_SEC", cls.staleness_seconds),
-            collect_interval_seconds=_num("COLLECTOR_INTERVAL_SEC", cls.collect_interval_seconds),
-            max_retries=_int("WORKER_MAX_RETRIES", cls.max_retries),
+            staleness_seconds=_num("WORKER_STALENESS_SEC", defaults.staleness_seconds),
+            collect_interval_seconds=_num("COLLECTOR_INTERVAL_SEC", defaults.collect_interval_seconds),
+            max_retries=_int("WORKER_MAX_RETRIES", defaults.max_retries),
         )
 
 

@@ -515,3 +515,32 @@ def test_build_components_transcribe_init_failure_releases_resources(monkeypatch
             {"DATABASE_URL": "sqlite://", "TRANSCRIBE_ENABLED": "true"}
         )
     assert disposed["n"] == 1 and closed["n"] == 1  # 初始化失败 → 释放 Engine 与 Publisher
+
+# ---- RuntimeConfig.from_env 默认值（缺省环境变量；回归 slots 描述符缺陷）----
+
+def test_runtime_config_from_env_uses_numeric_defaults():
+    cfg = RuntimeConfig.from_env({})
+    assert isinstance(cfg.idle_interval_seconds, float)
+    assert cfg.idle_interval_seconds == 2.0
+    assert cfg.stale_scan_interval_seconds == 60.0
+    assert cfg.staleness_seconds == 3600.0
+    assert cfg.collect_interval_seconds == 900.0
+    assert isinstance(cfg.max_retries, int)
+    assert cfg.max_retries == jobs.MAX_RETRIES
+
+
+def test_runtime_config_from_env_reads_overrides():
+    cfg = RuntimeConfig.from_env(
+        {
+            "WORKER_IDLE_INTERVAL_SEC": "1.5",
+            "WORKER_STALE_SCAN_INTERVAL_SEC": "10",
+            "WORKER_STALENESS_SEC": "120",
+            "COLLECTOR_INTERVAL_SEC": "30",
+            "WORKER_MAX_RETRIES": "5",
+        }
+    )
+    assert cfg.idle_interval_seconds == 1.5
+    assert cfg.stale_scan_interval_seconds == 10.0
+    assert cfg.staleness_seconds == 120.0
+    assert cfg.collect_interval_seconds == 30.0
+    assert cfg.max_retries == 5
