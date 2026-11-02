@@ -151,6 +151,17 @@ services:
       - /home/acer/.venvs/podcastark/lib/python3.12/site-packages:/opt/hostsite:ro
       - ../data/models:/app/data/models:ro
 
+  web:
+    build:
+      context: ../apps/web
+      dockerfile: Dockerfile
+    image: podcastark-web:dev
+    container_name: podcastark-dev-web
+    depends_on:
+      - api
+    ports:
+      - "5173:80"
+
 volumes:
   mysql-dev-data:
   es-dev-data:
