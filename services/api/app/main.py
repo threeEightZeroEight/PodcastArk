@@ -503,11 +503,13 @@ def topic_opinions(topic_id: str) -> Dict:
         for stance in _STANCE_ORDER
         if stance in grouped
     ]
-    has_claims = bool(rows)
+    # 规格 §7.4：有效 claims（confidence>=0.5）< 2 → insufficient_evidence=INSUFFICIENT_CLAIMS
+    valid_claims = [row for row in rows if (row.confidence or 0.0) >= 0.5]
+    has_evidence = len(valid_claims) >= 2
     return {
         "topic_id": topic.id,
         "topic_name": topic.name,
-        "insufficient_evidence": not has_claims,
-        "insufficient_evidence_reason": None if has_claims else "INSUFFICIENT_CLAIMS",
+        "insufficient_evidence": not has_evidence,
+        "insufficient_evidence_reason": None if has_evidence else "INSUFFICIENT_CLAIMS",
         "stances": stances,
     }

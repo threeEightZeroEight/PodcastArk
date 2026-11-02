@@ -166,13 +166,14 @@ def _add_topic_with_claim(tmp_path, monkeypatch, *, topic_id="t1", name="ai", st
             {"i": topic_id, "n": name},
         )
         if stance is not None:
-            conn.execute(
-                text(
-                    "INSERT INTO claims (id, segment_id, stance, claim_text, "
-                    "evidence_text, confidence) VALUES ('c1','s1',:s,'ct','et',0.9)"
-                ),
-                {"s": stance},
-            )
+            for cid in ("c1", "c2"):
+                conn.execute(
+                    text(
+                        "INSERT INTO claims (id, segment_id, stance, claim_text, "
+                        "evidence_text, confidence) VALUES (:c,'s1',:s,'ct','et',0.9)"
+                    ),
+                    {"c": cid, "s": stance},
+                )
     engine.dispose()
 
 
@@ -184,9 +185,9 @@ def test_topic_opinions_grouped(tmp_path, monkeypatch):
     assert body["insufficient_evidence"] is False
     assert len(body["stances"]) == 1
     group = body["stances"][0]
-    assert group["stance"] == "SUPPORT" and len(group["claims"]) == 1
+    assert group["stance"] == "SUPPORT" and len(group["claims"]) == 2
     claim = group["claims"][0]
-    assert claim["claim_id"] == "c1" and claim["jump_url"] == "/episode/ep1?t=0"
+    assert claim["claim_id"] in ("c1", "c2") and claim["jump_url"] == "/episode/ep1?t=0"
 
 
 def test_topic_opinions_insufficient(tmp_path, monkeypatch):
