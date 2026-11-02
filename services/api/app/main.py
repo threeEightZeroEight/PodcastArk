@@ -21,6 +21,7 @@ from sqlalchemy import bindparam, text
 
 from services.api.app.db.session import session_factory_from_env
 from services.worker.analyzers import AnalyzerError
+from services.worker.llm_provider import LLMError, provider_from_env
 from services.worker.search_index import SEGMENT_INDEX_ALIAS, SearchIndexError
 from services.worker.search_query import (
     build_knn_search_params,
@@ -774,15 +775,24 @@ def recommendations_home(user_id: Optional[str] = None, limit: int = 10) -> Dict
 
 _QA_DEFAULT_TOP_K = 8
 
+_QA_SYSTEM = (
+    "你是播客知识助手。仅依据用户提供的【参考片段】回答，不得编造；"
+    "若参考不足以回答，请明确说明证据不足。回答末尾用 [n] 标注依据的片段编号。"
+)
+
+
+def _open_llm():
+    """按 `LLM_*` 构造 provider；未配置 → None（qa 走降级）。"""
+    return provider_from_env(os.environ)
+
 
 @app.post("/qa/ask")
 def qa_ask(payload: Dict) -> Dict:
     """有来源问答（对齐 `openapi.yaml` `QAResponse`；规格 §7.5）。
 
-    以 `question` 语义检索取**真实引用**（citations）。**当前未配置 LLM provider** →
-    按规格"无 LLM key 降级"：`answer=""`、`confidence=0.0`、`insufficient_evidence=true`，
-    reason 优先级 `NO_CITATIONS > LOW_CONFIDENCE`（无引用为前者）。**不伪造答案**。
-    接入真实 LLM（需 API key）后可生成带引用答案。
+    语义检索取**真实 citations**；配置 LLM（`LLM_API_KEY` 等）后据此**生成带引用答案**。
+    未配置 / 调用失败 / 置信不足 → 降级：`insufficient_evidence=true`，
+    reason 优先级 `NO_CITATIONS > LOW_CONFIDENCE`。**不伪造答案**。
     """
     question = (payload.get("question") or "").strip()
     top_k = payload.get("top_k")
@@ -805,6 +815,7 @@ def qa_ask(payload: Dict) -> Dict:
     except AnalyzerError as exc:
         raise HTTPException(status_code=503, detail=f"embedding 不可用：{exc}") from exc
 
+    hits = parsed["items"]
     citations = [
         {
             "segment_id": hit["segment_id"],
@@ -813,13 +824,58 @@ def qa_ask(payload: Dict) -> Dict:
             "end_ms": int(hit.get("end_ms") or 0),
             "jump_url": hit.get("jump_url", ""),
         }
-        for hit in parsed["items"]
+        for hit in hits
     ]
-    reason = "LOW_CONFIDENCE" if citations else "NO_CITATIONS"
+    if not citations:
+        return {
+            "answer": "",
+            "confidence": 0.0,
+            "insufficient_evidence": True,
+            "insufficient_evidence_reason": "NO_CITATIONS",
+            "citations": [],
+        }
+
+    scores = [float((hit.get("scores") or {}).get("vector") or 0.0) for hit in hits]
+    avg_score = max(0.0, min(1.0, (sum(scores) / len(scores)) if scores else 0.0))
+    coverage = min(1.0, len(citations) / float(min(top_k, 50)))
+    # 规格 §7.5 近似：0.4·检索分均值 + 0.4·引用覆盖率 + 0.2·证据充足度（覆盖率此处取 1.0）
+    confidence = round(0.4 * avg_score + 0.4 * 1.0 + 0.2 * coverage, 4)
+
+    llm = _open_llm()
+    if llm is None:
+        return {
+            "answer": "",
+            "confidence": 0.0,
+            "insufficient_evidence": True,
+            "insufficient_evidence_reason": "LOW_CONFIDENCE",
+            "citations": citations,
+        }
+
+    contexts = "\n\n".join(
+        f"[{index + 1}] ({hit.get('episode_title', '')} "
+        f"{int(hit.get('start_ms') or 0) // 1000}s) {hit.get('text', '')}"
+        for index, hit in enumerate(hits)
+    )
+    messages = [
+        {"role": "system", "content": _QA_SYSTEM},
+        {"role": "user", "content": f"参考片段：\n{contexts}\n\n问题：{question}"},
+    ]
+    try:
+        answer = llm.chat(messages, max_tokens=512).strip()
+    except LLMError:
+        return {
+            "answer": "",
+            "confidence": 0.0,
+            "insufficient_evidence": True,
+            "insufficient_evidence_reason": "LOW_CONFIDENCE",
+            "citations": citations,
+        }
+
+    low = confidence < 0.5 or not answer
     return {
-        "answer": "",
-        "confidence": 0.0,
-        "insufficient_evidence": True,
-        "insufficient_evidence_reason": reason,
+        "answer": answer,
+        "confidence": confidence,
+        "insufficient_evidence": low,
+        "insufficient_evidence_reason": "LOW_CONFIDENCE" if low else None,
         "citations": citations,
     }

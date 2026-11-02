@@ -323,6 +323,7 @@ def test_qa_ask_degrades_with_citations(monkeypatch):
     hits = [_hit("s1", 0, 60000)]
     monkeypatch.setattr(api_main, "_open_search_client", lambda: _fake_search_client(hits))
     monkeypatch.setattr(api_main, "_open_query_embedder", _fake_embedder)
+    monkeypatch.setattr(api_main, "_open_llm", lambda: None)
     body = TestClient(api_main.app).post("/qa/ask", json={"question": "what is python"}).json()
     assert body["insufficient_evidence"] is True
     assert body["insufficient_evidence_reason"] == "LOW_CONFIDENCE"
@@ -334,6 +335,7 @@ def test_qa_ask_degrades_with_citations(monkeypatch):
 def test_qa_ask_no_citations(monkeypatch):
     monkeypatch.setattr(api_main, "_open_search_client", lambda: _fake_search_client([]))
     monkeypatch.setattr(api_main, "_open_query_embedder", _fake_embedder)
+    monkeypatch.setattr(api_main, "_open_llm", lambda: None)
     body = TestClient(api_main.app).post("/qa/ask", json={"question": "x"}).json()
     assert body["insufficient_evidence_reason"] == "NO_CITATIONS" and body["citations"] == []
 
@@ -342,3 +344,36 @@ def test_qa_ask_validation(monkeypatch):
     monkeypatch.setattr(api_main, "_open_search_client", lambda: _fake_search_client([]))
     monkeypatch.setattr(api_main, "_open_query_embedder", _fake_embedder)
     assert TestClient(api_main.app).post("/qa/ask", json={"question": ""}).status_code == 422
+
+
+def test_qa_ask_with_llm_generates_answer(monkeypatch):
+    hits = [_hit("s1", 0, 60000)]
+
+    class _FakeLLM:
+        def chat(self, messages, **kwargs):
+            return "答案 [1]"
+
+    monkeypatch.setattr(api_main, "_open_search_client", lambda: _fake_search_client(hits))
+    monkeypatch.setattr(api_main, "_open_query_embedder", _fake_embedder)
+    monkeypatch.setattr(api_main, "_open_llm", lambda: _FakeLLM())
+    body = TestClient(api_main.app).post("/qa/ask", json={"question": "what is python"}).json()
+    assert body["answer"] == "答案 [1]"
+    assert body["insufficient_evidence"] is False
+    assert body["insufficient_evidence_reason"] is None
+    assert body["confidence"] > 0.5
+    assert body["citations"][0]["segment_id"] == "s1"
+
+
+def test_qa_ask_llm_error_degrades(monkeypatch):
+    hits = [_hit("s1", 0, 60000)]
+
+    class _Boom:
+        def chat(self, messages, **kwargs):
+            raise api_main.LLMError("boom")
+
+    monkeypatch.setattr(api_main, "_open_search_client", lambda: _fake_search_client(hits))
+    monkeypatch.setattr(api_main, "_open_query_embedder", _fake_embedder)
+    monkeypatch.setattr(api_main, "_open_llm", lambda: _Boom())
+    body = TestClient(api_main.app).post("/qa/ask", json={"question": "x"}).json()
+    assert body["answer"] == "" and body["insufficient_evidence"] is True
+    assert body["insufficient_evidence_reason"] == "LOW_CONFIDENCE"
