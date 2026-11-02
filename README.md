@@ -14,7 +14,7 @@
 
 模块化单体 + 独立 Worker（不拆微服务）：
 
-- `services/api`：FastAPI 单体（在线服务；当前提供**最小只读 API**）。
+- `services/api`：FastAPI 单体（在线服务；**完整 REST API**，对齐 `openapi.yaml` 全部端点：搜索/单集元数据·转写/主题图谱·趋势·观点/推荐/播放清单/问答/管理看板）。
 - `services/collector` / `services/worker`：采集与数据管线的 Worker（下载 / 转录 / 分析 / 发布事件 / 索引），经 MySQL `processing_jobs` 任务链 + Kafka 事件协作。
 - `jobs/spark`：离线批处理（主题聚类 / 全量索引重建）。
 
@@ -24,7 +24,7 @@
 - 转写：**faster-whisper**（本地推理；Windows 下经 PyAV 解码，`av<19`）
 - 检索：ES `keyword / semantic / hybrid`（`/search` 已实现；hybrid 为 BM25 + BGE-M3 的 RRF 融合）
 - Embedding：**BGE-M3**（`BAAI/bge-m3`，1024 维，真实语义向量，本地推理）；无 GPU 自动回退 CPU；未启用时为规则式哈希词袋向量（非语义）
-- 前端：**未包含在本仓库**（规划为 Vue3）
+- 前端：**`apps/web`（Vue3 + Vite + TypeScript + Pinia）**，ECharts / Cytoscape / wavesurfer.js；6 页面（首页/搜索/单集/知识探索/播放清单/数据中心），经 Vite 代理调用后端 `/api`。
 
 ## 决策基线（Phase 0 锁定）
 
@@ -32,7 +32,7 @@
 | --- | --- |
 | 语言 | 中文（ES 用 **IK 分词**） |
 | Embedding | `BAAI/bge-m3`（1024 维，真实语义向量）已接入；无 GPU 自动回退 CPU |
-| LLM | OpenAI 兼容接口（DeepSeek/Qwen/Ollama）；当前未接入（claims/summary 为规则式） |
+| LLM | OpenAI 兼容接口（**DeepSeek 已接入**：QA 答案 + 观点 summary 真实生成；无 key/失败按规格降级） |
 | Whisper/GPU | 无 GPU 用 `small`/`base`（本机 `small` 已验证） |
 | 规模 | 原型 10–20 集，第一版 100–300 集 |
 
@@ -41,6 +41,7 @@
 ```
 services/api/        FastAPI + ORM + Alembic 迁移（services/api/alembic）
 services/collector/  RSS 采集、Podcast Index 只读发现
+apps/web/            Vue3 前端（Vite + TS + Pinia + ECharts + Cytoscape + wavesurfer.js）
 services/worker/     Worker（Runner/下载/转录/分析/事件/索引）；services/cli.py 为统一入口
 jobs/spark/          离线批处理（topic_clustering / index_builder / topic_publication）
 scripts/             运维与验收脚本（verify_e2e.py）
@@ -75,6 +76,15 @@ uv run python scripts/verify_e2e.py            # 期望 RESULT=ALL_PASS
 ```
 
 完整环境/服务/配置/故障排查见 **[`docs/development.md`](docs/development.md)**；实现计划、状态机、数据模型见 [`docs/PodcastArk 具体实现文档.md`](docs/PodcastArk%20具体实现文档.md)。
+
+## 前端（`apps/web`）
+
+```bash
+cd apps/web
+npm install --registry=https://registry.npmmirror.com   # 或默认源
+npm run dev        # http://localhost:5173 ；/api 代理到后端 :8000（VITE_API_TARGET 可覆盖）
+npm run build      # 类型检查 + 产出 dist/
+```
 
 ## 约束（实现自查）
 

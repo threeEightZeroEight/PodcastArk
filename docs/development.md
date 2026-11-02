@@ -196,10 +196,11 @@ RESULT=ALL_PASS
 
 1. **Analyzer 为规则式**（词袋哈希向量 + 规则 claims + 抽取式摘要）——**非语义模型**；`claims` 依赖线索词，可能为 0。
 2. **Spark 数据管道**在 Windows 经 SQLAlchemy 桥接（无 winutils）；KMeans 仍为 MLlib 真实计算。
-3. **API 为最小只读**（`/health`、`/episodes`、`/episodes/{id}/segments`、`/search`）；检索仅 `keyword`，
-   推荐/观点/QA 等未实现。
+3. **API 已补齐契约端点**（`openapi.yaml` 13/13）：搜索三模式、单集元数据/转写、主题图谱·趋势·观点、推荐、播放清单、问答、管理看板（stats/jobs/retry/experiments）。检索需真实 embedding（BGE-M3）；无 provider → 501。
 4. **索引重建**当前为验证性子集（单 episode）；全量需遍历所有 episode。
-5. **前端（`apps/web`）未包含在本仓库**。
+5. **前端已包含于 `apps/web`**（Vue3 + Vite + TS + Pinia），6 页面（首页/搜索/单集/知识探索/播放清单/数据中心）。
+6. **Spark 离线任务**：`topic_clustering`/`index_builder`/`topic_publication` 已实现；`trend_analysis`/`recommendation_features`/`clean_transcripts` 仍为骨架（趋势指标/推荐特征需业务决策与用户行为数据）。
+7. **LLM**：DeepSeek 已接入（QA 答案 + 观点 summary 真实生成）；`claims` 抽取仍为规则式（Analyzer 边界）。
 
 ## 10. 交接 Checklist
 
@@ -210,4 +211,5 @@ RESULT=ALL_PASS
 - [ ] ES 9.5.1 启动（9200，green）+ IK 插件（中文分词）
 - [ ] `.env` 填 `DATABASE_URL` / `KAFKA_BOOTSTRAP` / `ES_URL`（**不提交**）
 - [ ] `uv run python scripts/verify_e2e.py` → `ALL_PASS`
-- [ ] `uv run pytest services/worker/tests services/api/tests services/collector/tests -q` → 全绿
+- [ ] `uv run pytest services/worker/tests services/api/tests services/collector/tests -q` → 全绿（本地装有 Whisper/BGE 模型时设 `HF_HUB_OFFLINE=1`，避免 HF 联网阻塞）
+- [ ] 前端 `cd apps/web && npm install && npm run build` 成功
