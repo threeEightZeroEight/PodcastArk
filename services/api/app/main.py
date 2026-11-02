@@ -360,3 +360,50 @@ def admin_jobs(
         return {"total": int(total or 0), "page": page, "items": items}
     finally:
         engine.dispose()
+
+@app.get("/admin/stats")
+def admin_stats() -> Dict:
+    """数据中心统计（对齐 `openapi.yaml` `AdminStats`）。只读。
+
+    `indexed_segments` 优先取 ES `segment_index` 真实计数；`search_latency_p95_ms` 与
+    index-delay 暂**无采样/无时间戳聚合**，如实返回 0（不作为伪造测量值）。
+    """
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            counts = session.execute(
+                text(
+                    "SELECT "
+                    "(SELECT COUNT(*) FROM podcasts) AS podcasts, "
+                    "(SELECT COUNT(*) FROM episodes) AS episodes, "
+                    "(SELECT COUNT(*) FROM segments) AS segments, "
+                    "(SELECT COALESCE(SUM(duration_sec), 0) FROM episodes) AS total_duration"
+                )
+            ).fetchone()
+            job_rows = session.execute(
+                text("SELECT status, COUNT(*) AS c FROM processing_jobs GROUP BY status")
+            ).fetchall()
+    finally:
+        engine.dispose()
+
+    jobs = {row.status: int(row.c) for row in job_rows}
+    indexed = 0
+    es_url = (os.environ.get("ES_URL") or "").strip()
+    if es_url:
+        from services.worker.elasticsearch_index import ElasticsearchIndexClient
+
+        try:
+            indexed = int(ElasticsearchIndexClient(es_url).documents_count(SEGMENT_INDEX_ALIAS))
+        except Exception:  # noqa: BLE001 - ES 不可用时不计入，不冒充
+            indexed = 0
+    return {
+        "podcasts": int(counts.podcasts),
+        "episodes": int(counts.episodes),
+        "segments": int(counts.segments),
+        "audio_hours": round(int(counts.total_duration) / 3600.0, 2),
+        "indexed_segments": indexed,
+        "processing_jobs": jobs,
+        "search_latency_p95_ms": 0,
+        "metadata_index_delay_sec": 0,
+        "full_index_delay_sec": 0,
+    }

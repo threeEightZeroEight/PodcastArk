@@ -115,3 +115,13 @@ def test_admin_jobs_list_and_filter(tmp_path, monkeypatch):
     assert failed["items"][0]["job_id"] == "j2"
     assert failed["items"][0]["job_type"] == "ANALYZE"
     assert failed["items"][0]["retry_count"] == 3
+
+def test_admin_stats_counts(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    monkeypatch.delenv("ES_URL", raising=False)
+    body = TestClient(api_main.app).get("/admin/stats").json()
+    assert body["podcasts"] == 1
+    assert body["episodes"] == 1
+    assert body["segments"] == 1
+    assert body["indexed_segments"] == 0
+    assert body["processing_jobs"] == {}
