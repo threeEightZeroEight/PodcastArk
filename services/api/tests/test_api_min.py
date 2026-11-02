@@ -199,6 +199,19 @@ def test_topic_opinions_insufficient(tmp_path, monkeypatch):
     assert body["stances"] == []
 
 
+def test_topic_opinions_summary_uses_llm(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    _add_topic_with_claim(tmp_path, monkeypatch, stance="SUPPORT")
+
+    class _FakeLLM:
+        def chat(self, messages, **kwargs):
+            return "LLM 摘要"
+
+    monkeypatch.setattr(api_main, "_open_llm", lambda: _FakeLLM())
+    body = TestClient(api_main.app).get("/topics/t1/opinions").json()
+    assert body["stances"][0]["summary"] == "LLM 摘要"
+
+
 def test_topic_opinions_404(tmp_path, monkeypatch):
     _prepare(tmp_path, monkeypatch)
     assert TestClient(api_main.app).get("/topics/missing/opinions").status_code == 404

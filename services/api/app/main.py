@@ -445,6 +445,20 @@ def admin_retry_job(job_id: str) -> Dict:
 _STANCE_ORDER = ["SUPPORT", "OPPOSE", "NEUTRAL", "MIXED"]
 
 
+def _summarize_stance(llm, stance: str, claims: List[Dict]) -> str:
+    """规格 §7.4：按 stance 分组后由 **LLM** 生成 summary；无 LLM/失败 → 规则式回退（不伪造）。"""
+    fallback = f"{len(claims)} 条主张（规则式抽取）"
+    if llm is None:
+        return fallback
+    texts = "\n".join(f"- {claim['claim_text']}" for claim in claims[:10])
+    prompt = f"观点立场为 {stance}。请用中文一句话概括以下主张的共同要点：\n{texts}"
+    try:
+        out = llm.chat([{"role": "user", "content": prompt}], max_tokens=120).strip()
+    except LLMError:
+        return fallback
+    return out or fallback
+
+
 @app.get("/topics/{topic_id}/opinions")
 def topic_opinions(topic_id: str) -> Dict:
     """主题观点对比（对齐 `openapi.yaml` `OpinionResponse`）。
@@ -496,15 +510,19 @@ def topic_opinions(topic_id: str) -> Dict:
                 "jump_url": jump_url(row.episode_id, int(row.start_ms or 0)),
             }
         )
-    stances = [
-        {
-            "stance": stance,
-            "summary": f"{len(grouped[stance])} 条主张（规则式抽取）",
-            "claims": grouped[stance],
-        }
-        for stance in _STANCE_ORDER
-        if stance in grouped
-    ]
+    llm = _open_llm()
+    stances = []
+    for stance in _STANCE_ORDER:
+        if stance not in grouped:
+            continue
+        stance_claims = grouped[stance]
+        stances.append(
+            {
+                "stance": stance,
+                "summary": _summarize_stance(llm, stance, stance_claims),
+                "claims": stance_claims,
+            }
+        )
     # 规格 §7.4：有效 claims（confidence>=0.5）< 2 → insufficient_evidence=INSUFFICIENT_CLAIMS
     valid_claims = [row for row in rows if (row.confidence or 0.0) >= 0.5]
     has_evidence = len(valid_claims) >= 2
