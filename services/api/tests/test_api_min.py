@@ -1,4 +1,6 @@
 """最小只读 API 测试（SQLite；不连真实 MySQL）。"""
+import os
+
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
@@ -87,3 +89,29 @@ def test_episode_transcript_ok(tmp_path, monkeypatch):
 def test_episode_transcript_404(tmp_path, monkeypatch):
     _prepare(tmp_path, monkeypatch)
     assert TestClient(api_main.app).get("/episodes/missing/transcript").status_code == 404
+
+def test_admin_jobs_list_and_filter(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    engine = create_engine(os.environ["DATABASE_URL"])
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO processing_jobs (id, episode_id, job_type, status, retry_count) "
+                "VALUES ('j1','ep1','DOWNLOAD','SUCCESS',0)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO processing_jobs (id, episode_id, job_type, status, retry_count) "
+                "VALUES ('j2','ep1','ANALYZE','FAILED',3)"
+            )
+        )
+    engine.dispose()
+    client = TestClient(api_main.app)
+    body = client.get("/admin/jobs").json()
+    assert body["total"] == 2 and len(body["items"]) == 2
+    failed = client.get("/admin/jobs", params={"status": "FAILED"}).json()
+    assert failed["total"] == 1
+    assert failed["items"][0]["job_id"] == "j2"
+    assert failed["items"][0]["job_type"] == "ANALYZE"
+    assert failed["items"][0]["retry_count"] == 3

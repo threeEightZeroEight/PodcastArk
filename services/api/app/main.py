@@ -311,3 +311,52 @@ def episode_transcript(episode_id: str, limit: int = 500) -> Dict:
         }
     finally:
         engine.dispose()
+
+_PAGE_SIZE = 50
+
+
+@app.get("/admin/jobs")
+def admin_jobs(
+    status: Optional[str] = Query(
+        None, pattern="^(PENDING|RUNNING|SUCCESS|FAILED|RETRYING)$"
+    ),
+    page: int = 1,
+) -> Dict:
+    """任务列表（对齐 `openapi.yaml` `JobListResponse`）。可选按 `status` 过滤。只读。"""
+    page = max(1, page)
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            where = ""
+            params: Dict[str, object] = {}
+            if status:
+                where = " WHERE status = :s"
+                params["s"] = status
+            total = session.execute(
+                text("SELECT COUNT(*) FROM processing_jobs" + where), params
+            ).scalar()
+            rows = session.execute(
+                text(
+                    "SELECT id, episode_id, job_type, status, retry_count, error, "
+                    "started_at, finished_at FROM processing_jobs"
+                    + where
+                    + " ORDER BY id LIMIT :limit OFFSET :offset"
+                ),
+                {**params, "limit": _PAGE_SIZE, "offset": (page - 1) * _PAGE_SIZE},
+            ).fetchall()
+        items = [
+            {
+                "job_id": row.id,
+                "episode_id": row.episode_id,
+                "job_type": row.job_type,
+                "status": row.status,
+                "retry_count": row.retry_count,
+                "error": row.error,
+                "started_at": _iso(row.started_at),
+                "finished_at": _iso(row.finished_at),
+            }
+            for row in rows
+        ]
+        return {"total": int(total or 0), "page": page, "items": items}
+    finally:
+        engine.dispose()
