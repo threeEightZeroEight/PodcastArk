@@ -1,0 +1,152 @@
+# PodcastArk local dev middleware (WSL2 + Docker Engine)
+# Parallel to infra/docker-compose.yml (dev variant):
+#   - Elasticsearch aligned to 9.5.1 with IK 9.5.1 plugin preinstalled
+#   - Kafka in 3.9 KRaft single-node mode (no Zookeeper)
+#   - MySQL mapped to host port 3307 to avoid Windows native MySQL on 3306
+# Usage (inside WSL Ubuntu, from repo root):
+#   docker compose -f infra/docker-compose.dev.yml build
+#   docker compose -f infra/docker-compose.dev.yml up -d
+#   docker compose -f infra/docker-compose.dev.yml ps
+#   docker compose -f infra/docker-compose.dev.yml down
+#   docker compose -f infra/docker-compose.dev.yml down -v
+name: podcastark-dev
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: podcastark-dev-mysql
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: podcastark
+      MYSQL_USER: podcastark
+      MYSQL_PASSWORD: podcastark
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-dev-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  elasticsearch:
+    build:
+      context: ./es
+      dockerfile: Dockerfile
+    image: podcastark-es-ik:9.5.1
+    container_name: podcastark-dev-es
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.security.http.ssl.enabled=false
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
+      - ingest.geoip.downloader.enabled=false
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      - "9200:9200"
+    volumes:
+      - es-dev-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: podcastark-dev-kafka
+    hostname: kafka
+    ports:
+      - "19092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"
+      KAFKA_LISTENERS: "INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093"
+      KAFKA_ADVERTISED_LISTENERS: "INTERNAL://kafka:29092,EXTERNAL://localhost:19092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT"
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
+  redis:
+    image: redis:7-alpine
+    container_name: podcastark-dev-redis
+    ports:
+      - "6380:6379"
+
+  api:
+    build:
+      context: ..
+      dockerfile: services/Dockerfile
+    image: podcastark-app:dev
+    container_name: podcastark-dev-api
+    depends_on:
+      mysql:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "mysql+pymysql://podcastark:podcastark@mysql:3306/podcastark"
+      ES_URL: "http://elasticsearch:9200"
+      KAFKA_BOOTSTRAP: "kafka:29092"
+      PYTHONPATH: "/opt/hostsite"
+      EMBEDDING_PROVIDER: "bge-m3"
+      EMBEDDING_MODEL: "BAAI/bge-m3"
+      EMBEDDING_DIM: "1024"
+      EMBEDDING_DEVICE: "cpu"
+      EMBEDDING_CACHE_DIR: "/app/data/models/embeddings"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    volumes:
+      - /home/acer/.venvs/podcastark/lib/python3.12/site-packages:/opt/hostsite:ro
+      - ../data/models:/app/data/models:ro
+    ports:
+      - "8000:8000"
+
+  worker:
+    image: podcastark-app:dev
+    container_name: podcastark-dev-worker
+    command: ["python", "-m", "services.cli", "worker"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "mysql+pymysql://podcastark:podcastark@mysql:3306/podcastark"
+      ES_URL: "http://elasticsearch:9200"
+      KAFKA_BOOTSTRAP: "kafka:29092"
+      AUDIO_STORAGE_ROOT: "/app/data/audio"
+      INDEX_ENABLED: "true"
+      ANALYZE_ENABLED: "true"
+      PYTHONPATH: "/opt/hostsite"
+      EMBEDDING_PROVIDER: "bge-m3"
+      EMBEDDING_MODEL: "BAAI/bge-m3"
+      EMBEDDING_DIM: "1024"
+      EMBEDDING_DEVICE: "cpu"
+      EMBEDDING_CACHE_DIR: "/app/data/models/embeddings"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    volumes:
+      - ../data/audio:/app/data/audio
+      - /home/acer/.venvs/podcastark/lib/python3.12/site-packages:/opt/hostsite:ro
+      - ../data/models:/app/data/models:ro
+
+volumes:
+  mysql-dev-data:
+  es-dev-data:

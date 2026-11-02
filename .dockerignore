@@ -1,0 +1,16 @@
+.git
+.gitignore
+.venv
+venv
+data
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.mypy_cache
+.codeartsdoer
+.idea
+.vscode
+docs
+infra
+*.log
+*.tmp
