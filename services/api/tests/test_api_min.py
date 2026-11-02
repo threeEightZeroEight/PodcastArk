@@ -223,3 +223,24 @@ def test_topic_graph(tmp_path, monkeypatch):
 def test_topic_graph_404(tmp_path, monkeypatch):
     _prepare(tmp_path, monkeypatch)
     assert TestClient(api_main.app).get("/topics/missing/graph").status_code == 404
+
+def test_topic_trend(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    _add_topic_with_claim(tmp_path, monkeypatch)
+    engine = create_engine(os.environ["DATABASE_URL"])
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE episodes SET published_at='2022-03-18 12:00:00' WHERE id='ep1'")
+        )
+    engine.dispose()
+    client = TestClient(api_main.app)
+    body = client.get("/topics/t1/trend", params={"range": "month"}).json()
+    assert body["topic_id"] == "t1" and body["range"] == "month"
+    assert body["points"] == [{"bucket": "2022-03", "count": 1, "keywords": []}]
+    year = client.get("/topics/t1/trend", params={"range": "year"}).json()
+    assert year["points"] == [{"bucket": "2022", "count": 1, "keywords": []}]
+
+
+def test_topic_trend_404(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    assert TestClient(api_main.app).get("/topics/missing/trend").status_code == 404

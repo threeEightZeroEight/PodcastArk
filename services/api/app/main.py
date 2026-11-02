@@ -603,3 +603,71 @@ def topic_graph(topic_id: str, depth: int = 2) -> Dict:
                     {"source": row.id, "target": row.podcast_id, "type": "RELATED_TO", "weight": None}
                 )
     return {"nodes": nodes, "edges": edges}
+
+def _parse_dt(value):
+    if value is None:
+        return None
+    if hasattr(value, "year"):
+        return value
+    from datetime import datetime
+
+    try:
+        return datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+def _bucket_key(moment, range_: str) -> str:
+    if range_ == "year":
+        return f"{moment.year:04d}"
+    if range_ == "week":
+        iso = moment.isocalendar()
+        return f"{iso[0]:04d}-W{iso[1]:02d}"
+    return f"{moment.year:04d}-{moment.month:02d}"
+
+
+@app.get("/topics/{topic_id}/trend")
+def topic_trend(
+    topic_id: str, range: str = Query("month", pattern="^(week|month|year)$")
+) -> Dict:
+    """主题趋势（对齐 `openapi.yaml` `TrendResponse`）。
+
+    统计口径：该主题在**当前有效 release** 关联的 segment 所属 episode 的
+    `published_at` 按 `range`（week/month/year）分桶计数（升序）。topic 不存在 → 404。
+    无 `published_at` 的 episode 不计入。`keywords` 暂为空（不伪造）。只读。
+    """
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            topic = session.execute(
+                text("SELECT id, name FROM topics WHERE id = :t"), {"t": topic_id}
+            ).fetchone()
+            if topic is None:
+                raise HTTPException(status_code=404, detail="topic 不存在")
+            active = session.execute(
+                text("SELECT release_id FROM topic_active_release WHERE id = 'current'")
+            ).scalar()
+            rows = session.execute(
+                text(
+                    "SELECT e.published_at FROM segment_topics st "
+                    "JOIN segments s ON s.id = st.segment_id "
+                    "JOIN episodes e ON e.id = s.episode_id "
+                    "WHERE st.topic_id = :t AND st.release_id = :rel"
+                ),
+                {"t": topic_id, "rel": active},
+            ).fetchall()
+    finally:
+        engine.dispose()
+
+    counts: Dict[str, int] = {}
+    for row in rows:
+        moment = _parse_dt(row.published_at)
+        if moment is None:
+            continue
+        key = _bucket_key(moment, range)
+        counts[key] = counts.get(key, 0) + 1
+    points = [
+        {"bucket": bucket, "count": counts[bucket], "keywords": []}
+        for bucket in sorted(counts)
+    ]
+    return {"topic_id": topic_id, "range": range, "points": points}
