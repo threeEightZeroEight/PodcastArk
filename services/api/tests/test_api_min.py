@@ -390,3 +390,19 @@ def test_qa_ask_llm_error_degrades(monkeypatch):
     body = TestClient(api_main.app).post("/qa/ask", json={"question": "x"}).json()
     assert body["answer"] == "" and body["insufficient_evidence"] is True
     assert body["insufficient_evidence_reason"] == "LOW_CONFIDENCE"
+
+def test_admin_experiments_search_empty_latest_and_by_id(tmp_path, monkeypatch):
+    monkeypatch.setenv("EXPERIMENTS_DIR", str(tmp_path))
+    client = TestClient(api_main.app)
+    assert client.get("/admin/experiments/search").json() == {}
+    (tmp_path / "a.json").write_text(
+        '{"experiment_id":"a","query":"q","modes":[]}', encoding="utf-8"
+    )
+    (tmp_path / "b.json").write_text(
+        '{"experiment_id":"b","query":"q2","modes":[]}', encoding="utf-8"
+    )
+    latest = client.get("/admin/experiments/search").json()
+    assert latest["experiment_id"] in ("a", "b")
+    by_id = client.get("/admin/experiments/search", params={"experiment_id": "a"}).json()
+    assert by_id["experiment_id"] == "a"
+    assert client.get("/admin/experiments/search", params={"experiment_id": "missing"}).json() == {}

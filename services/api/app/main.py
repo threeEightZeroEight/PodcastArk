@@ -12,8 +12,10 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import uuid
+from pathlib import Path
 from typing import Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Query
@@ -897,3 +899,31 @@ def qa_ask(payload: Dict) -> Dict:
         "insufficient_evidence_reason": "LOW_CONFIDENCE" if low else None,
         "citations": citations,
     }
+
+def _experiments_dir() -> Path:
+    """实验结果目录（`EXPERIMENTS_DIR` 可覆盖；默认仓库根 `data/experiments`）。"""
+    override = (os.environ.get("EXPERIMENTS_DIR") or "").strip()
+    if override:
+        return Path(override)
+    return Path(__file__).resolve().parents[3] / "data" / "experiments"
+
+
+@app.get("/admin/experiments/search")
+def admin_experiments_search(experiment_id: Optional[str] = None) -> Dict:
+    """检索实验对比结果（对齐 `openapi.yaml` `ExperimentSearchResponse`）。**只读**。
+
+    读取实验 CLI（`scripts/run_search_experiment.py`）写入的 JSON：指定 `experiment_id`
+    则读取该次；否则返回**最新一次**；无结果返回**空对象** `{}`。
+    """
+    directory = _experiments_dir()
+    if not directory.is_dir():
+        return {}
+    if experiment_id:
+        target = directory / f"{experiment_id}.json"
+        if not target.is_file():
+            return {}
+        return json.loads(target.read_text(encoding="utf-8"))
+    files = sorted(directory.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not files:
+        return {}
+    return json.loads(files[0].read_text(encoding="utf-8"))
