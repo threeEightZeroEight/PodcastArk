@@ -146,6 +146,11 @@ services:
       EMBEDDING_CACHE_DIR: "/app/data/models/embeddings"
       HF_HUB_OFFLINE: "1"
       TRANSFORMERS_OFFLINE: "1"
+      TRANSCRIBE_ENABLED: "true"
+      WHISPER_MODEL: "small"
+      WHISPER_DEVICE: "cpu"
+      WHISPER_COMPUTE_TYPE: "int8"
+      WHISPER_CACHE_DIR: "/app/data/models"
     volumes:
       - ../data/audio:/app/data/audio
       - /home/acer/.venvs/podcastark/lib/python3.12/site-packages:/opt/hostsite:ro
