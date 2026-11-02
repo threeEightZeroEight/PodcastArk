@@ -93,23 +93,50 @@ def health() -> Dict:
 
 
 @app.get("/episodes")
-def list_episodes(podcast_id: Optional[str] = None, limit: int = 20) -> Dict:
-    limit = max(1, min(limit, 100))
+def list_episodes(
+    podcast_id: Optional[str] = None,
+    status: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> Dict:
+    """单集列表（分页）。返回 `total`（真实总数，便于前端翻页）。只读。"""
+    limit = max(1, min(limit, 500))
+    offset = max(0, offset)
     session_factory, engine = _open()
     try:
         with session_factory() as session:
-            sql = (
-                "SELECT e.id, e.podcast_id, e.title, e.status, e.duration_sec, "
-                "(e.summary IS NOT NULL) AS has_summary "
-                "FROM episodes e"
-            )
-            params: Dict[str, object] = {"limit": limit}
+            where = ""
+            params: Dict[str, object] = {"limit": limit, "offset": offset}
+            filters = []
             if podcast_id:
-                sql += " WHERE e.podcast_id = :p"
+                filters.append("e.podcast_id = :p")
                 params["p"] = podcast_id
-            sql += " ORDER BY e.id LIMIT :limit"
-            rows = session.execute(text(sql), params).fetchall()
-        return {"count": len(rows), "items": [dict(row._mapping) for row in rows]}
+            if status:
+                filters.append("e.status = :s")
+                params["s"] = status
+            if filters:
+                where = " WHERE " + " AND ".join(filters)
+            total = session.execute(
+                text("SELECT COUNT(*) FROM episodes e" + where),
+                {k: v for k, v in params.items() if k in ("p", "s")},
+            ).scalar()
+            rows = session.execute(
+                text(
+                    "SELECT e.id, e.podcast_id, e.title, e.status, e.duration_sec, "
+                    "e.published_at, (e.summary IS NOT NULL) AS has_summary "
+                    "FROM episodes e"
+                    + where
+                    + " ORDER BY e.published_at DESC, e.id LIMIT :limit OFFSET :offset"
+                ),
+                params,
+            ).fetchall()
+        return {
+            "total": int(total or 0),
+            "count": len(rows),
+            "limit": limit,
+            "offset": offset,
+            "items": [dict(row._mapping) for row in rows],
+        }
     finally:
         engine.dispose()
 

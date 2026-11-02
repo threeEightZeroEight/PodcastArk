@@ -5,6 +5,7 @@ import PlayerBar from "./components/PlayerBar.vue";
 const nav = [
   { to: "/home", label: "首页" },
   { to: "/search", label: "搜索" },
+  { to: "/episodes", label: "全部集" },
   { to: "/explore", label: "知识探索" },
   { to: "/playlist/new", label: "播放清单" },
   { to: "/admin/dashboard", label: "数据中心" },

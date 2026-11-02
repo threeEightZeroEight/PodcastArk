@@ -2,6 +2,7 @@ import axios from "axios";
 import type {
   AdminStats,
   Episode,
+  EpisodeListResponse,
   ExperimentSearchResponse,
   GraphData,
   JobListResponse,
@@ -39,6 +40,16 @@ export async function search(params: {
 
 export async function fetchEpisode(episodeId: string): Promise<Episode> {
   const { data } = await http.get(`/episodes/${encodeURIComponent(episodeId)}`);
+  return data;
+}
+
+export async function fetchEpisodes(params?: {
+  podcast_id?: string;
+  status?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<EpisodeListResponse> {
+  const { data } = await http.get("/episodes", { params });
   return data;
 }
 

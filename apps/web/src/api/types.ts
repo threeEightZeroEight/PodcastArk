@@ -76,6 +76,24 @@ export interface TranscriptResponse {
   segments: TranscriptSegment[];
 }
 
+export interface EpisodeListItem {
+  id: string;
+  podcast_id: string;
+  title: string;
+  status: string;
+  duration_sec?: number | null;
+  published_at?: string | null;
+  has_summary: number;
+}
+
+export interface EpisodeListResponse {
+  total: number;
+  count: number;
+  limit: number;
+  offset: number;
+  items: EpisodeListItem[];
+}
+
 export interface RecommendationItem {
   item_type: "EPISODE" | "SEGMENT";
   episode_id?: string | null;

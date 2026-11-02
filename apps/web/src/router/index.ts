@@ -4,6 +4,7 @@ const routes = [
   { path: "/", redirect: "/home" },
   { path: "/home", name: "home", component: () => import("../views/HomeView.vue") },
   { path: "/search", name: "search", component: () => import("../views/SearchView.vue") },
+  { path: "/episodes", name: "episodes", component: () => import("../views/EpisodesView.vue") },
   { path: "/episode/:id", name: "episode", component: () => import("../views/EpisodeView.vue") },
   { path: "/explore", name: "explore", component: () => import("../views/ExploreView.vue") },
   { path: "/playlist/:id", name: "playlist", component: () => import("../views/PlaylistView.vue") },
