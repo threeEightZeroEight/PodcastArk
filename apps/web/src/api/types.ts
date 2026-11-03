@@ -109,6 +109,15 @@ export interface DiscoverResponse {
   items: DiscoverItem[];
 }
 
+export interface AdoptFeedResponse {
+  podcast_id: string;
+  rss_url: string;
+  authorized: boolean;
+  episodes_new: number;
+  episodes_existing: number;
+  jobs_created: number;
+}
+
 export interface RecommendationItem {
   item_type: "EPISODE" | "SEGMENT";
   episode_id?: string | null;

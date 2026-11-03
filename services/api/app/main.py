@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -23,12 +24,15 @@ from sqlalchemy import bindparam, text
 
 from services.api.app.db.session import session_factory_from_env
 from services.collector.discovery import build_candidate, find_existing_podcast_id
+from services.collector.feeds import FeedSpec
+from services.collector.fetcher import HttpFeedFetcher
 from services.collector.podcast_index import (
     PodcastIndexClient,
     PodcastIndexConfig,
     PodcastIndexConfigError,
     PodcastIndexError,
 )
+from services.collector.scheduler import collect_feeds
 from services.worker.analyzers import AnalyzerError
 from services.worker.llm_provider import LLMError, provider_from_env
 from services.worker.search_index import SEGMENT_INDEX_ALIAS, SearchIndexError
@@ -1017,3 +1021,57 @@ def discover(q: str = Query(..., min_length=1), max_results: int = 8) -> Dict:
     finally:
         engine.dispose()
     return {"query": q, "count": len(items), "items": items}
+
+def _slugify(raw: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-")
+    return slug[:40] or "podcast"
+
+
+@app.post("/feeds")
+def adopt_feed(payload: Dict) -> Dict:
+    """「发现 → 采集」闭环：把给定 RSS 纳入采集并**立即抓取**入库 + 授权 + 建任务。
+
+    - body：`{rss_url, podcast_id?, title?, feed_id?, authorized?=true}`
+    - 行为：采集该 feed（幂等写 podcast/episodes）→ 建 DOWNLOAD 任务 →（默认）授权播客；
+      之后 worker 自动完成 下载 → 转写 → 分析 → 索引。
+    - **写操作**（会写业务库与任务队列）；`authorized` 表示调用方确认可处理该播客（版权）。
+    """
+    rss_url = (payload.get("rss_url") or "").strip()
+    if not rss_url:
+        raise HTTPException(status_code=422, detail="rss_url 不能为空")
+
+    feed_id = str(payload.get("feed_id") or "").strip()
+    podcast_id = (payload.get("podcast_id") or "").strip()
+    authorized = bool(payload.get("authorized", True))
+
+    session_factory, engine = session_factory_from_env(os.environ)
+    try:
+        # 同 rss_url 已在库 → 复用其 podcast_id（避免 uq_podcasts_rss_url 冲突；幂等）
+        with session_factory() as session:
+            existing_id = find_existing_podcast_id(session, rss_url)
+        if existing_id:
+            podcast_id = existing_id
+        elif not podcast_id:
+            podcast_id = (
+                f"pi-{feed_id}" if feed_id else _slugify(str(payload.get("title") or rss_url))
+            )
+        stats = collect_feeds(session_factory, HttpFeedFetcher(), [FeedSpec(podcast_id, rss_url)])
+        if stats.feeds_ok == 0:
+            raise HTTPException(status_code=502, detail="采集失败（RSS 抓取或解析错误）")
+        if authorized:
+            with session_factory() as session:
+                session.execute(
+                    text("UPDATE podcasts SET allowed_for_processing = 1 WHERE id = :p"),
+                    {"p": podcast_id},
+                )
+                session.commit()
+    finally:
+        engine.dispose()
+    return {
+        "podcast_id": podcast_id,
+        "rss_url": rss_url,
+        "authorized": authorized,
+        "episodes_new": stats.episodes_new,
+        "episodes_existing": stats.episodes_existing,
+        "jobs_created": stats.jobs_created,
+    }

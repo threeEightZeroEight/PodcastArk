@@ -1,6 +1,7 @@
 import axios from "axios";
 import type {
   AdminStats,
+  AdoptFeedResponse,
   DiscoverResponse,
   Episode,
   EpisodeListResponse,
@@ -56,6 +57,16 @@ export async function fetchEpisodes(params?: {
 
 export async function discoverPodcasts(q: string, maxResults = 8): Promise<DiscoverResponse> {
   const { data } = await http.get("/discover", { params: { q, max_results: maxResults } });
+  return data;
+}
+
+export async function adoptFeed(payload: {
+  rss_url: string;
+  feed_id?: string | null;
+  title?: string | null;
+  authorized?: boolean;
+}): Promise<AdoptFeedResponse> {
+  const { data } = await http.post("/feeds", payload);
   return data;
 }
 
