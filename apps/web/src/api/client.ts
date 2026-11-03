@@ -1,6 +1,7 @@
 import axios from "axios";
 import type {
   AdminStats,
+  DiscoverResponse,
   Episode,
   EpisodeListResponse,
   ExperimentSearchResponse,
@@ -50,6 +51,11 @@ export async function fetchEpisodes(params?: {
   offset?: number;
 }): Promise<EpisodeListResponse> {
   const { data } = await http.get("/episodes", { params });
+  return data;
+}
+
+export async function discoverPodcasts(q: string, maxResults = 8): Promise<DiscoverResponse> {
+  const { data } = await http.get("/discover", { params: { q, max_results: maxResults } });
   return data;
 }
 

@@ -100,6 +100,8 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+    env_file:
+      - ../.env
     environment:
       DATABASE_URL: "mysql+pymysql://podcastark:podcastark@mysql:3306/podcastark"
       ES_URL: "http://elasticsearch:9200"
@@ -112,10 +114,8 @@ services:
       EMBEDDING_CACHE_DIR: "/app/data/models/embeddings"
       HF_HUB_OFFLINE: "1"
       TRANSFORMERS_OFFLINE: "1"
-      LLM_PROVIDER: "${LLM_PROVIDER:-deepseek}"
-      LLM_BASE_URL: "${LLM_BASE_URL:-https://api.deepseek.com}"
-      LLM_MODEL: "${LLM_MODEL:-deepseek-chat}"
-      LLM_API_KEY: "${LLM_API_KEY:-}"
+      PODCAST_INDEX_API_KEY: "${PODCAST_INDEX_API_KEY}"
+      PODCAST_INDEX_API_SECRET: "${PODCAST_INDEX_API_SECRET}"
     volumes:
       - /home/acer/.venvs/podcastark/lib/python3.12/site-packages:/opt/hostsite:ro
       - ../data/models:/app/data/models:ro
@@ -131,6 +131,8 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+    env_file:
+      - ../.env
     environment:
       DATABASE_URL: "mysql+pymysql://podcastark:podcastark@mysql:3306/podcastark"
       ES_URL: "http://elasticsearch:9200"

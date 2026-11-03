@@ -94,6 +94,21 @@ export interface EpisodeListResponse {
   items: EpisodeListItem[];
 }
 
+export interface DiscoverItem {
+  feed_id?: string | null;
+  title?: string | null;
+  rss_url?: string | null;
+  already_in_db: boolean;
+  podcast_id?: string | null;
+  missing_fields: string[];
+}
+
+export interface DiscoverResponse {
+  query: string;
+  count: number;
+  items: DiscoverItem[];
+}
+
 export interface RecommendationItem {
   item_type: "EPISODE" | "SEGMENT";
   episode_id?: string | null;

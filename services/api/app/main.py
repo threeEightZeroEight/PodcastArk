@@ -22,6 +22,13 @@ from fastapi import FastAPI, HTTPException, Query
 from sqlalchemy import bindparam, text
 
 from services.api.app.db.session import session_factory_from_env
+from services.collector.discovery import build_candidate, find_existing_podcast_id
+from services.collector.podcast_index import (
+    PodcastIndexClient,
+    PodcastIndexConfig,
+    PodcastIndexConfigError,
+    PodcastIndexError,
+)
 from services.worker.analyzers import AnalyzerError
 from services.worker.llm_provider import LLMError, provider_from_env
 from services.worker.search_index import SEGMENT_INDEX_ALIAS, SearchIndexError
@@ -972,3 +979,41 @@ def admin_experiments_search(experiment_id: Optional[str] = None) -> Dict:
     if not files:
         return {}
     return json.loads(files[0].read_text(encoding="utf-8"))
+
+@app.get("/discover")
+def discover(q: str = Query(..., min_length=1), max_results: int = 8) -> Dict:
+    """Podcast Index **只读发现**：按关键词搜播客 → 候选 feed 列表（含是否已入库）。**不写库**。
+
+    - 需 `PODCAST_INDEX_API_KEY` / `PODCAST_INDEX_API_SECRET`（缺失 → 501）；
+    - 网络/API 失败 → 503（如实，不伪造）。
+    """
+    try:
+        config = PodcastIndexConfig.from_env(os.environ)
+    except PodcastIndexConfigError as exc:
+        raise HTTPException(status_code=501, detail=f"Podcast Index 未配置：{exc}") from exc
+    client = PodcastIndexClient(config)
+    try:
+        feeds = client.search_by_term(q, max_results=max(1, min(max_results, 20)))
+    except PodcastIndexError as exc:
+        raise HTTPException(status_code=503, detail=f"Podcast Index 不可用：{exc}") from exc
+
+    session_factory, engine = _open()
+    items: List[Dict] = []
+    try:
+        with session_factory() as session:
+            for feed in feeds:
+                candidate = build_candidate(feed)
+                existing = find_existing_podcast_id(session, candidate.rss_url)
+                items.append(
+                    {
+                        "feed_id": candidate.feed_id,
+                        "title": candidate.title,
+                        "rss_url": candidate.rss_url,
+                        "already_in_db": existing is not None,
+                        "podcast_id": existing,
+                        "missing_fields": list(candidate.missing_fields),
+                    }
+                )
+    finally:
+        engine.dispose()
+    return {"query": q, "count": len(items), "items": items}
