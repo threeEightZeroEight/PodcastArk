@@ -11,7 +11,7 @@
 | 你要做的 | 你不必做的 |
 | --- | --- |
 | 拿到 **MySQL 数据** + **ES 索引数据** | 重新抓取 RSS / 下载音频 |
-| 运行**只读 API**（FastAPI，15 个端点） | 部署 worker / collector 管线 |
+| 运行**只读 API**（FastAPI，18 个端点） | 部署 worker / collector 管线 |
 | 改写 `apps/web` 前端 | 重新转写（Whisper）/ 重新生成向量（BGE-M3） |
 | （可选）微调 API 展示 | 处理新播客 |
 
@@ -22,10 +22,13 @@
 ## 2. 已经完成的内容（现状）
 
 - **数据规模**：Real Python Podcast 全 feed 已处理入库（episodes + segments + 向量 + 主题 + claims），
-  并已写入 Elasticsearch。
-- **后端服务**：`services/api`（FastAPI）提供 15 个 REST 端点，**只读**（唯一写端点是 `admin` 重试单个任务）。
+  并已写入 Elasticsearch。当前实测：**317 / 318 集 `INDEXED`**（1 集 `FAILED`）、**268,880 个段落**；
+  聚类发布 `active_release = auto-202611032202`（k=40，**48 个主题**、269,367 条 `segment_topics`），
+  且 `index_status = READY`。
+- **后端服务**：`services/api`（FastAPI）提供 18 个 REST 端点，**只读**为主
+  （写端点：`admin/jobs/{id}/retry` 重试单个任务、`POST /feeds` 纳入新 feed）。
 - **前端**：`apps/web`（Vue3 + Vite + TypeScript + Pinia + ECharts + Cytoscape + wavesurfer.js），
-  6 个页面已实现，可作为改写起点。
+  8 个页面已实现，可作为改写起点。
 - **契约**：`packages/contracts/openapi.yaml`（**唯一权威**），前端类型见 `apps/web/src/api/types.ts`。
 
 ---
@@ -34,11 +37,15 @@
 
 | 交付物 | 说明 | 是否必需 |
 | --- | --- | --- |
-| `podcastark.sql` | MySQL 业务数据导出（mysqldump） | ✅ 必需 |
-| ES 索引导出 | `episode_index` / `segment_index`（检索用） | ✅ 若要用搜索/语义检索 |
+| `data/export/podcastark.sql` | MySQL 业务数据全量导出（**1.3 GB**，11 张表，已生成） | ✅ 必需 |
+| `data/export/episode_index.json` | 单集索引数据（**369 KB**，317 文档，已生成） | ✅ 若要用搜索/语义检索 |
+| `data/export/segment_index.json` | 段落索引数据（**179 MB**，268,880 文档，已生成） | ✅ 若要用搜索/语义检索 |
 | 本仓库代码 | 含 `apps/web` + `services/api` + 契约 | ✅ 必需（跑 API + 改前端） |
 | `data/models/`（Whisper / BGE-M3） | 仅当你要重新处理时才需要 | ❌ 不需要 |
 | `data/audio/`（音频文件） | 仅当你要重新转写时才需要 | ❌ 不需要（前端播放走在线 `audio_url`） |
+
+> `data/` 已被 `.gitignore` 忽略，导出文件通过**网盘 / 移动硬盘**等渠道交付，**不随 git 仓库传输**。
+> `docs/img/` 下 4 张原型图同样**不提交 git**。
 
 ---
 
@@ -48,7 +55,7 @@
 [ MySQL ]  ← 导入 podcastark.sql
     ▲
     │
-[ ES ]     ← 导入索引快照（搜索/语义用）
+[ ES ]     ← 导入索引数据（搜索/语义用）
     ▲
     │
 [ API ]    ← 只跑 services/api（uvicorn），连上面两个
@@ -66,9 +73,11 @@
 
 ## 5. 数据导出 / 导入
 
+> **本次交接的数据已经导出完成**，位于 `data/export/`。下面保留导出方法，便于日后重新导出。
+
 ### 5.1 MySQL 业务数据
 
-**导出（在原机器上，等全部博客处理完后执行）：**
+**导出（已执行，产物 `data/export/podcastark.sql`，约 1.3 GB）：**
 
 ```bash
 # 容器方式（本项目开发环境）
@@ -93,29 +102,24 @@ mysql -h 127.0.0.1 -P 3306 -u<user> -p <db> < podcastark.sql
 
 ### 5.2 Elasticsearch 索引（搜索/语义检索必需）
 
-ES 不随 MySQL dump 交付，需单独导出。任选一种：
-
-**方式 A：快照（官方，推荐）**
+ES 不随 MySQL dump 交付。**本次实际使用 elasticdump 导出 `--type=data`**：
 
 ```bash
-# 在 ES 容器上启用 path.repo 后：
-curl -X PUT "http://localhost:9200/_snapshot/podcastark_repo" -H 'Content-Type: application/json' \
-  -d '{"type":"fs","settings":{"location":"/usr/share/elasticsearch/backup"}}'
-curl -X PUT "http://localhost:9200/_snapshot/podcastark_repo/snap1?wait_for_completion=true" \
-  -H 'Content-Type: application/json' -d '{"indices":"episode_index,segment_index"}'
-# 交接后恢复：先建同名 repo，再 POST /_snapshot/podcastark_repo/snap1/_restore
-```
-
-**方式 B：elasticdump（简单）**
-
-```bash
+# 导出（已执行，产物在 data/export/）
 npx elasticdump --input=http://localhost:9200/segment_index --output=./segment_index.json --type=data
 npx elasticdump --input=http://localhost:9200/episode_index --output=./episode_index.json --type=data
-# 导入：npx elasticdump --input=./segment_index.json --output=http://localhost:9200/segment_index --type=data
+
+# 导入（交接人机器）：**必须先按 mapping 建索引**，再灌数据
+npx elasticdump --input=./segment_index.json --output=http://localhost:9200/segment_index_v1 --type=data
+npx elasticdump --input=./episode_index.json --output=http://localhost:9200/episode_index_v1 --type=data
 ```
 
+> ⚠️ **别名约定**：线上查询固定走别名 `episode_index` / `segment_index`，它们当前指向实体索引
+> `episode_index_v1` / `segment_index_v1`。导入时请先建 `_v1` 实体索引再建别名，**不要**直接建同名别名。
+> 建别名：`curl -X POST "http://localhost:9200/_aliases" -H 'Content-Type: application/json' -d '{"actions":[{"add":{"index":"episode_index_v1","alias":"episode_index"}},{"add":{"index":"segment_index_v1","alias":"segment_index"}}]}'`
+>
 > 索引 mapping（中文 IK 分词、`text_vector` dense_vector 等）见 `services/worker/search_index.py` 的
-> `SEGMENT_INDEX_MAPPINGS`；若走 elasticdump 的 `data` 类型，需先按该 mapping 建索引。
+> `SEGMENT_INDEX_MAPPINGS` / `EPISODE_INDEX_MAPPINGS`。
 
 ### 5.3 若你只想做"最小前端"（不接搜索）
 
@@ -133,7 +137,7 @@ npx elasticdump --input=http://localhost:9200/episode_index --output=./episode_i
 | 端点 | 方法 | 用途 | 依赖 |
 | --- | --- | --- | --- |
 | `/health` | GET | 健康检查 + 迁移版本 | MySQL |
-| `/episodes` | GET | 单集列表（`podcast_id`/`limit`） | MySQL |
+| `/episodes` | GET | 单集列表（`podcast_id`/`status`/`limit`/`offset`，返回 `total`） | MySQL |
 | `/episodes/{id}` | GET | 单集元数据 | MySQL |
 | `/episodes/{id}/transcript` | GET | 转写段落 | MySQL |
 | `/episodes/{id}/segments` | GET | 段落 + 当前 release 的 `topic_ids` | MySQL |
@@ -146,8 +150,10 @@ npx elasticdump --input=http://localhost:9200/episode_index --output=./episode_i
 | `/qa/ask` | POST | 有来源问答（`question`,`top_k`） | ES + embedding（+LLM） |
 | `/admin/stats` | GET | 数据中心统计 | MySQL + ES |
 | `/admin/jobs` | GET | 任务列表（`status`,`page`） | MySQL |
-| `/admin/jobs/{id}/retry` | POST | 重试单个失败任务（**唯一写端点**） | MySQL |
+| `/admin/jobs/{id}/retry` | POST | 重试单个失败任务（**写端点**） | MySQL |
 | `/admin/experiments/search` | GET | 检索实验结果（只读） | 文件 |
+| `/discover` | GET | Podcast Index **只读发现**（`q`,`max_results`），不写库 | Podcast Index API |
+| `/feeds` | POST | 把 RSS 纳入采集并立即抓取（**写端点**，body `{rss_url,podcast_id?,title?,feed_id?,authorized?}`） | MySQL + RSS |
 
 **完整字段定义**见 `packages/contracts/openapi.yaml`；**TypeScript 类型**见 `apps/web/src/api/types.ts`（可直接复用）。
 
@@ -167,10 +173,10 @@ apps/web/
   src/
     api/client.ts        # 所有后端调用（axios，baseURL=/api）
     api/types.ts         # 契约 TS 类型
-    router/index.ts      # 6 路由
+    router/index.ts      # 8 路由
     stores/player.ts     # 全局播放器状态（Pinia）
-    components/          # 14 个组件（PlayerBar/SegmentCard/KnowledgeGraph/TrendChart/...）
-    views/               # 6 页面（Home/Search/Episode/Explore/Playlist/Admin）
+    components/          # 13 个组件（PlayerBar/SegmentCard/KnowledgeGraph/TrendChart/...）
+    views/               # 8 页面（Home/Search/Episodes/Discovery/Episode/Explore/Playlist/Admin）
   vite.config.ts         # /api 代理 + 端口
   Dockerfile / nginx.conf# 生产镜像（nginx 反代 /api → api:8000）
 ```
@@ -184,7 +190,8 @@ npm run dev            # http://localhost:5173，/api 代理到后端 :8000
 # 后端地址不同时： VITE_API_TARGET=http://your-api:8000 npm run dev
 ```
 
-- 页面路由：`/home`、`/search`、`/episode/:id`、`/explore`、`/playlist/:id`、`/admin/dashboard`。
+- 页面路由：`/home`、`/search`、`/episodes`（全部集）、`/discover`（发现）、`/episode/:id`、
+  `/explore`（知识探索）、`/playlist/:id`、`/admin/dashboard`（数据中心）。
 - 改写建议：保持 `api/client.ts` 与 `types.ts` 对齐契约；页面只管展示与交互，不直接改后端。
 
 ---
@@ -237,6 +244,8 @@ LLM_API_KEY=<your-key>
 
 ## 10. 只跑 API（不跑采集/转写）
 
+**方式 A：本机 venv**
+
 ```bash
 uv sync --frozen
 cd services/api && uv run alembic upgrade head   # 若未导入含表结构的 dump 才需要
@@ -244,6 +253,20 @@ uv run uvicorn services.api.app.main:app --host 0.0.0.0 --port 8000
 ```
 
 > 若用 `podcastark.sql`（已含表结构），**跳过** `alembic upgrade`。
+
+**方式 B：本仓库 dev compose（推荐，起 MySQL/ES/api/web）**
+
+```bash
+# 在 WSL Ubuntu 中、仓库根目录执行
+bash scripts/start_dev.sh up -d
+```
+
+> ⚠️ **不要用 `docker compose --env-file .env`**：Compose 会对 `.env` 中的值做变量插值，
+> `PODCAST_INDEX_API_SECRET` 里的 `$` 会被吞掉（长度 40→31），导致发现接口 401。
+> 必须用 `scripts/start_dev.sh`（它把含 `$` 的密钥 export 到宿主环境再交给 Compose）。
+
+> ⚠️ 用 `docker cp` 临时塞进容器的代码，在 `docker compose up --force-recreate` 后会丢失；
+> 重建 api/worker 时需重新构建镜像或重新 `cp`。
 
 ---
 
@@ -256,9 +279,24 @@ uv run uvicorn services.api.app.main:app --host 0.0.0.0 --port 8000
 
 ---
 
-## 12. 联系与仓库
+## 12. 已知限制（交接前必读）
+
+| 限制 | 说明 / 处理 |
+| --- | --- |
+| **前端无用户体系** | 没有 `users` 表/JWT 鉴权，收藏、关注、社区、播放清单持久化均未实现；原型图中的这些功能不可直接做。 |
+| **容器内语义检索依赖宿主 venv** | 镜像未装 torch/sentence-transformers（在线构建超时），api/worker 通过挂载宿主的 `site-packages` 到 `/opt/hostsite` 并提供 `PYTHONPATH` 才能加载 BGE-M3；还需 `HF_HUB_OFFLINE=1` / `TRANSFORMERS_OFFLINE=1`。换机器时要同步准备 venv 或改镜像。 |
+| **Analyzer 为规则式** | 词袋哈希向量 + 规则 claims + 抽取式摘要；未配置 `EMBEDDING_PROVIDER=bge-m3` 时语义检索返回 501。 |
+| **索引为全量** | 已从 `active_release` 全量重建，`index_status=READY`；但 1 集 `FAILED`、317 文档，与 318 集总数存在 1 集差额。 |
+| **ES 版本强绑定** | 线上索引基于 **ES 9.5.1 + IK 9.5.1**；交接环境需保持一致，否则 IK 分词或 `dense_vector` 报错。 |
+| **`docs/img/` 不入库** | 4 张原型图仅作参考，未加入 git。 |
+| **根目录 `.env` 不自动加载** | 项目无 `python-dotenv`，本机跑 CLI/API 需显式注入环境变量；`verify_e2e.py` 会自行读取 `.env` 作为缺省值。 |
+
+---
+
+## 13. 联系与仓库
 
 - 仓库：`origin`（GitHub）— 见 `git remote -v`。
 - 契约（权威）：`packages/contracts/openapi.yaml`
 - 实现文档：`docs/PodcastArk 具体实现文档.md`（分阶段计划、状态机、数据模型）
 - 开发文档：`docs/development.md`
+- 部署文档：`docs/DEPLOYMENT.md`

@@ -3,6 +3,7 @@
 基于大数据与多模态智能分析的播客内容发现与语义检索平台。从"发现一档播客"升级到"发现播客中的知识"。
 
 > **新接手开发者请先读 [`docs/development.md`](docs/development.md)**（环境准备、依赖服务、数据库初始化、CLI、端到端验收、故障排查）。
+> **只改前端**请直接看 [`docs/HANDOVER.md`](docs/HANDOVER.md)（交接清单 + 数据导入）与 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)（部署路径）。
 
 ## 定位
 
@@ -24,7 +25,7 @@
 - 转写：**faster-whisper**（本地推理；Windows 下经 PyAV 解码，`av<19`）
 - 检索：ES `keyword / semantic / hybrid`（`/search` 已实现；hybrid 为 BM25 + BGE-M3 的 RRF 融合）
 - Embedding：**BGE-M3**（`BAAI/bge-m3`，1024 维，真实语义向量，本地推理）；无 GPU 自动回退 CPU；未启用时为规则式哈希词袋向量（非语义）
-- 前端：**`apps/web`（Vue3 + Vite + TypeScript + Pinia）**，ECharts / Cytoscape / wavesurfer.js；6 页面（首页/搜索/单集/知识探索/播放清单/数据中心），经 Vite 代理调用后端 `/api`。
+- 前端：**`apps/web`（Vue3 + Vite + TypeScript + Pinia）**，ECharts / Cytoscape / wavesurfer.js；8 页面（首页/搜索/全部集/发现/单集/知识探索/播放清单/数据中心），经 Vite 代理调用后端 `/api`。
 
 ## 决策基线（Phase 0 锁定）
 
@@ -44,10 +45,10 @@ services/collector/  RSS 采集、Podcast Index 只读发现
 apps/web/            Vue3 前端（Vite + TS + Pinia + ECharts + Cytoscape + wavesurfer.js）
 services/worker/     Worker（Runner/下载/转录/分析/事件/索引）；services/cli.py 为统一入口
 jobs/spark/          离线批处理（topic_clustering / index_builder / topic_publication）
-scripts/             运维与验收脚本（verify_e2e.py）
+scripts/             运维与验收脚本（verify_e2e.py / start_dev.sh / export_handover_data.sh）
 packages/contracts/  契约层（openapi.yaml / events/*.json / models.py / types.ts）
 infra/               docker-compose + mysql/es/kafka 参考配置
-docs/                设计文档与 docs/development.md（开发交接）
+docs/                设计文档、development.md（开发交接）、HANDOVER.md（前端交接）、DEPLOYMENT.md（部署）
 data/                运行时数据（音频、Whisper 模型缓存）——**已 gitignore**
 ```
 
@@ -78,6 +79,9 @@ uv run python scripts/verify_e2e.py            # 期望 RESULT=ALL_PASS
 完整环境/服务/配置/故障排查见 **[`docs/development.md`](docs/development.md)**；实现计划、状态机、数据模型见 [`docs/PodcastArk 具体实现文档.md`](docs/PodcastArk%20具体实现文档.md)。
 
 ## 前端（`apps/web`）
+
+> 只改前端且数据已由上一手导出时：先按 [`docs/HANDOVER.md`](docs/HANDOVER.md) §5 导入
+> `data/export/podcastark.sql` 与 ES 索引，再启动只读 api。完整部署见 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)。
 
 ```bash
 cd apps/web
