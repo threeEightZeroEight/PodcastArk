@@ -75,7 +75,9 @@ def rebuild_indexes(
 
     `previous_version` 缺省时从当前别名解析；`batch_size` 控制 segment 批量写入大小。
     """
-    items = list(snapshots)
+    # 流式消费：不一次性 ``list`` 全部快照（26 万段落在 8GB WSL 下会 OOM）。
+    # 调用方可传生成器，逐快照写入；校验计数用累加值。
+    items = snapshots
     if previous_version is None:
         previous_version = current_version(client, EPISODE_INDEX_ALIAS)
     version = previous_version + 1 if previous_version else 1
