@@ -8,13 +8,13 @@ defineProps<{ title: string; items: RecommendationItem[] }>();
   <section class="card">
     <h3>{{ title }}</h3>
     <div class="grid">
-      <article v-for="item in items" :key="item.episode_id || item.segment_id || item.title" class="inner">
-        <RouterLink v-if="item.episode_id" :to="`/episode/${item.episode_id}`">
+      <article v-for="item in items" :key="item.segment_id || item.episode_id || item.title" class="inner">
+        <RouterLink v-if="item.episode_id" :to="item.jump_url || `/episode/${item.episode_id}`">
           <strong>{{ item.title }}</strong>
         </RouterLink>
         <strong v-else>{{ item.title }}</strong>
         <p class="muted">理由：{{ item.reason }} · score={{ item.score }}</p>
-        <a v-if="item.jump_url" :href="item.jump_url" class="muted">跳转</a>
+        <RouterLink v-if="item.jump_url" :to="item.jump_url" class="muted">定位收听</RouterLink>
       </article>
     </div>
   </section>

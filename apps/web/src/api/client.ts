@@ -89,8 +89,10 @@ export async function fetchTranscript(
   return data;
 }
 
-export async function fetchRecommendations(userId?: string): Promise<RecommendationResponse> {
-  const { data } = await http.get("/recommendations/home", { params: { user_id: userId } });
+export async function fetchRecommendations(interests?: string[]): Promise<RecommendationResponse> {
+  const { data } = await http.get("/recommendations/home", {
+    params: { interests }, paramsSerializer: { indexes: null },
+  });
   return data;
 }
 
