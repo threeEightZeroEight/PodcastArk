@@ -1,0 +1,27 @@
+{
+  "ok": true,
+  "replayed_events": 4,
+  "indexed_episode": "ep_c9930a5f1fae674cde0072c13e2f4",
+  "metadata_episode": "ep_c30d9d8c2a537ebbe3ffb8f38263e",
+  "segments_before": 268880,
+  "segments_after": 268880,
+  "preserved_topic_ids": [
+    "276348e506eaf7eb",
+    "011d62bf51b2d14d",
+    "d617406c1aa795c8",
+    "816af2faa9de0af3",
+    "614a8e9d8f7c233f"
+  ],
+  "committed": [
+    {
+      "topic": "podcast.index.updated",
+      "partition": 0,
+      "offset": 2
+    },
+    {
+      "topic": "podcast.episode.discovered",
+      "partition": 0,
+      "offset": 2
+    }
+  ]
+}

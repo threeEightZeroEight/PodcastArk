@@ -53,6 +53,17 @@ uv pip compile requirements/downstream.in --python-version 3.12 --universal -o r
 
 `down` 保留数据；不要使用 `down -v`，除非确实要删除本环境全部数据库和模型缓存。
 
+## 本机 Kafka 增量重放
+
+已经有上游 Kafka 时，使用基础 Compose 的 `incremental` profile 并填写可达的 `KAFKA_BOOTSTRAP`。单机验收可以使用附加文件：
+
+```powershell
+docker compose --env-file infra/downstream.env -f infra/docker-compose.downstream.yml -f infra/docker-compose.incremental.yml --profile incremental up -d --build kafka kafka-init indexer
+docker compose --env-file infra/downstream.env -f infra/docker-compose.downstream.yml -f infra/docker-compose.incremental.yml --profile incremental exec -T indexer python scripts/verify_incremental.py
+```
+
+`kafka-init` 在启动消费者前幂等创建必需的两个 topic。重放工具显式发送 4 条测试事件，引用已有真实节目，验证元数据接入、重复全文事件和迟到发现事件；不创建原始节目、不触发转写、不修改上游表。它会更新 ES 派生文档并等待消费位点提交，不能作为只读检查使用。这个 Kafka 配置用于本地演示，删除 Kafka 容器会清空演示消息；业务 MySQL/ES 使用各自的持久化卷。
+
 ## 实验结果与限制
 
 运行 `scripts/run_search_experiment.py --api-url http://127.0.0.1:8000` 生成真实结果。宿主机生成的 `data/experiments/*.json` 需要复制到 API 的 `/app/data/experiments/`，该目录有独立持久化卷，管理页面才会读取到结果。也可直接在 API 容器内运行实验。
