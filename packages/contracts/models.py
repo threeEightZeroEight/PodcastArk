@@ -253,11 +253,28 @@ class StanceGroup(BaseModel):
     claims: List[Claim] = Field(default_factory=list)
 
 
+class OpinionCandidateEvidence(BaseModel):
+    claim_id: str
+    claim_text: str
+    evidence_text: str
+    segment_id: str
+    episode_id: str
+    podcast_id: str
+    episode_title: str = ""
+    start_ms: int
+    end_ms: int
+    jump_url: str
+    confidence: float = Field(ge=0.0, le=1.0)
+
+
 class OpinionResponse(BaseModel):
     topic_id: str
     topic_name: str
+    proposition: Optional[str] = None
     insufficient_evidence: bool
     insufficient_evidence_reason: Optional[InsufficientEvidenceReason] = None
+    insufficient_evidence_detail: Optional[str] = None
+    candidate_evidence: List[OpinionCandidateEvidence] = Field(default_factory=list)
     stances: List[StanceGroup] = Field(default_factory=list)
 
 

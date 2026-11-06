@@ -24,6 +24,9 @@ from sqlalchemy import bindparam, text
 
 from services.api.app.db.session import session_factory_from_env
 from services.api.app.recommendation import normalize_interests, recommendation_items
+from services.api.app.opinion_compare import (
+    build_comparison, classify_relative_stance, select_evidence,
+)
 from services.collector.discovery import build_candidate, find_existing_podcast_id
 from services.collector.feeds import FeedSpec
 from services.collector.fetcher import HttpFeedFetcher
@@ -556,8 +559,89 @@ def _summarize_stance(llm, stance: str, claims: List[Dict]) -> str:
     return out or fallback
 
 
+def _topic_opinions_for_proposition(topic_id: str, proposition: str) -> Dict:
+    """Retrieval-grounded, proposition-relative comparison across podcasts."""
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            topic = session.execute(
+                text("SELECT id, name FROM topics WHERE id = :t"),
+                {"t": topic_id},
+            ).fetchone()
+            if topic is None:
+                raise HTTPException(status_code=404, detail="topic 不存在")
+            active = session.execute(
+                text("SELECT release_id FROM topic_active_release WHERE id='current'")
+            ).scalar()
+        if not active:
+            return build_comparison(
+                topic_id, topic.name, proposition, [], {}, llm_available=False
+            )
+
+        query_vector = _open_query_embedder().embed_queries([proposition])[0]
+        client = _open_search_client()
+        try:
+            result = parse_search_response(
+                client.search(
+                    SEGMENT_INDEX_ALIAS,
+                    build_knn_search_params(
+                        query_vector, size=100, topic_ids=[topic_id]
+                    ),
+                ),
+                mode="semantic",
+            )
+        except SearchIndexError as exc:
+            raise HTTPException(status_code=503, detail=f"观点检索后端不可用：{exc}") from exc
+        except AnalyzerError as exc:
+            raise HTTPException(status_code=503, detail=f"观点向量不可用：{exc}") from exc
+
+        segment_ids = list(dict.fromkeys(
+            item["segment_id"] for item in result["items"]
+            if item.get("segment_id")
+        ))
+        if not segment_ids:
+            return build_comparison(
+                topic_id, topic.name, proposition, [], {}, llm_available=False
+            )
+        with session_factory() as session:
+            rows = session.execute(
+                text(
+                    "SELECT c.id AS claim_id, c.segment_id, s.episode_id, "
+                    "e.podcast_id, c.claim_text, c.evidence_text, c.confidence, "
+                    "s.text AS transcript, s.start_ms, s.end_ms, "
+                    "e.title AS episode_title "
+                    "FROM claims c JOIN segments s ON s.id = c.segment_id "
+                    "JOIN episodes e ON e.id = s.episode_id "
+                    "JOIN segment_topics st ON st.segment_id = s.id "
+                    "WHERE st.topic_id = :t AND st.release_id = :rel "
+                    "AND c.segment_id IN :ids "
+                    "ORDER BY c.confidence DESC, c.id LIMIT 500"
+                ).bindparams(bindparam("ids", expanding=True)),
+                {"t": topic_id, "rel": active, "ids": segment_ids},
+            ).fetchall()
+
+        candidates = select_evidence(
+            [dict(row._mapping) for row in rows], segment_ids
+        )
+        llm = _open_llm()
+        classifications = classify_relative_stance(llm, proposition, candidates)
+        return build_comparison(
+            topic_id, topic.name, proposition, candidates, classifications,
+            llm_available=llm is not None,
+        )
+    finally:
+        engine.dispose()
+
+
 @app.get("/topics/{topic_id}/opinions")
-def topic_opinions(topic_id: str) -> Dict:
+def topic_opinions(
+    topic_id: str, proposition: Optional[str] = Query(None, max_length=300)
+) -> Dict:
+    if proposition is not None:
+        cleaned = proposition.strip()
+        if len(cleaned) < 5:
+            raise HTTPException(status_code=422, detail="proposition 至少需要 5 个字符")
+        return _topic_opinions_for_proposition(topic_id, cleaned)
     """主题观点对比（对齐 `openapi.yaml` `OpinionResponse`）。
 
     数据来源：`claims`（Analyzer **规则式**抽取，能力边界见 `rule_analyzers`），按 `stance`

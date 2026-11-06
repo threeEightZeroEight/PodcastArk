@@ -122,11 +122,28 @@ export interface StanceGroup {
   claims: Claim[];
 }
 
+export interface OpinionCandidateEvidence {
+  claim_id: string;
+  claim_text: string;
+  evidence_text: string;
+  segment_id: string;
+  episode_id: string;
+  podcast_id: string;
+  episode_title?: string;
+  start_ms: number;
+  end_ms: number;
+  jump_url: string;
+  confidence: number; // extraction heuristic, not probability
+}
+
 export interface OpinionResponse {
   topic_id: string;
   topic_name: string;
+  proposition?: string | null;
   insufficient_evidence: boolean;
   insufficient_evidence_reason?: InsufficientEvidenceReason | null;
+  insufficient_evidence_detail?: string | null;
+  candidate_evidence?: OpinionCandidateEvidence[];
   stances: StanceGroup[];
 }
 

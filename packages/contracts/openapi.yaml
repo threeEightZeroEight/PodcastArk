@@ -193,6 +193,11 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - name: proposition
+          in: query
+          required: false
+          description: Explicit proposition to compare. If omitted, legacy topic-level lexical groups are returned, NOT a cross-podcast stance comparison.
+          schema: { type: string, minLength: 5, maxLength: 300 }
       responses:
         "200":
           description: 观点对比
@@ -469,12 +474,35 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Claim" }
 
+    OpinionCandidateEvidence:
+      type: object
+      required: [claim_id, claim_text, evidence_text, segment_id, episode_id,
+                 podcast_id, start_ms, end_ms, jump_url, confidence]
+      properties:
+        claim_id: { type: string }
+        claim_text: { type: string }
+        evidence_text: { type: string }
+        segment_id: { type: string }
+        episode_id: { type: string }
+        podcast_id: { type: string }
+        episode_title: { type: string }
+        start_ms: { type: integer }
+        end_ms: { type: integer }
+        jump_url: { type: string }
+        confidence: { type: number, description: Extraction heuristic, not a probability }
+
     OpinionResponse:
       type: object
       required: [topic_id, topic_name, insufficient_evidence, stances]
       properties:
         topic_id: { type: string }
         topic_name: { type: string }
+        proposition: { type: string, nullable: true }
+        insufficient_evidence_detail: { type: string, nullable: true }
+        candidate_evidence:
+          type: array
+          description: Verbatim source-checked evidence, not necessarily classified.
+          items: { $ref: "#/components/schemas/OpinionCandidateEvidence" }
         insufficient_evidence: { type: boolean }
         insufficient_evidence_reason:
           allOf:
