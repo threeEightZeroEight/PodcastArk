@@ -166,8 +166,12 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 5000, default: 500 }
         - name: offset
           in: query
-          description: Number of transcript segments to skip.
+          description: Number of transcript segments to skip; ignored when around_ms is supplied.
           schema: { type: integer, minimum: 0, default: 0 }
+        - name: around_ms
+          in: query
+          description: Load the page containing the latest segment starting at or before this timestamp, without downloading preceding pages.
+          schema: { type: integer, minimum: 0, maximum: 9223372036854775807 }
       responses:
         "200":
           description: 转写段落
@@ -694,7 +698,7 @@ components:
 
     TranscriptResponse:
       type: object
-      required: [episode_id, segments]
+      required: [episode_id, total, limit, offset, has_next, segments]
       properties:
         episode_id: { type: string }
         total: { type: integer }

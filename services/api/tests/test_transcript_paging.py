@@ -1,5 +1,6 @@
 """Regression tests for long-episode transcript and segment pagination."""
 import os
+import pytest
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
@@ -77,3 +78,25 @@ def test_transcript_uses_existing_single_page_contract(tmp_path, monkeypatch):
     body = client.get("/episodes/ep1/transcript").json()
     assert len(body["segments"]) == 5
     assert body["episode_id"] == "ep1"
+
+
+@pytest.mark.parametrize("ms,expected_offset,ids", [
+    (0, 0, ["s1", "s2"]),
+    (2000, 2, ["s3", "s4"]),
+    (3900, 2, ["s3", "s4"]),
+    (90000, 4, ["s5"]),
+])
+def test_timestamp_locates_a_bounded_page(tmp_path, monkeypatch, ms, expected_offset, ids):
+    client = _seed(tmp_path, monkeypatch)
+    response = client.get("/episodes/ep1/transcript", params={"limit": 2, "offset": 99, "around_ms": ms})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["offset"] == expected_offset
+    assert [segment["segment_id"] for segment in body["segments"]] == ids
+    assert body["total"] == 5
+
+
+@pytest.mark.parametrize("ms", [-1, "invalid", 9223372036854775808])
+def test_timestamp_validation_rejects_invalid_input(tmp_path, monkeypatch, ms):
+    client = _seed(tmp_path, monkeypatch)
+    assert client.get("/episodes/ep1/transcript", params={"around_ms": ms}).status_code == 422

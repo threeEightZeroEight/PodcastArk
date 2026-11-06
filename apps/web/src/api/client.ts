@@ -70,9 +70,12 @@ export async function adoptFeed(payload: {
   return data;
 }
 
-export async function fetchTranscript(episodeId: string, limit = 500): Promise<TranscriptResponse> {
+export async function fetchTranscript(
+  episodeId: string,
+  page: { limit?: number; offset?: number; around_ms?: number } = {},
+): Promise<TranscriptResponse> {
   const { data } = await http.get(`/episodes/${encodeURIComponent(episodeId)}/transcript`, {
-    params: { limit },
+    params: { limit: 500, ...page },
   });
   return data;
 }

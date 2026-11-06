@@ -395,7 +395,10 @@ def get_episode(episode_id: str) -> Dict:
 
 
 @app.get("/episodes/{episode_id}/transcript")
-def episode_transcript(episode_id: str, limit: int = 500, offset: int = 0) -> Dict:
+def episode_transcript(
+    episode_id: str, limit: int = 500, offset: int = 0,
+    around_ms: Optional[int] = Query(None, ge=0, le=9223372036854775807),
+) -> Dict:
     """Return ordered transcript pages; older callers keep using segments."""
     limit = max(1, min(limit, 5000))
     offset = max(0, offset)
@@ -411,6 +414,12 @@ def episode_transcript(episode_id: str, limit: int = 500, offset: int = 0) -> Di
                 text("SELECT COUNT(*) FROM segments WHERE episode_id = :e"),
                 {"e": episode_id},
             ).scalar() or 0)
+            if around_ms is not None:
+                preceding = int(session.execute(
+                    text("SELECT COUNT(*) FROM segments WHERE episode_id = :e AND start_ms <= :t"),
+                    {"e": episode_id, "t": around_ms},
+                ).scalar() or 0)
+                offset = max(0, preceding - 1) // limit * limit
             rows = session.execute(
                 text(
                     "SELECT id, start_ms, end_ms, text FROM segments "

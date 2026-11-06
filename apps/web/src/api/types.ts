@@ -75,6 +75,10 @@ export interface TranscriptSegment {
 
 export interface TranscriptResponse {
   episode_id: string;
+  total: number;
+  limit: number;
+  offset: number;
+  has_next: boolean;
   segments: TranscriptSegment[];
 }
 

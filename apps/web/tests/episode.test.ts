@@ -25,6 +25,7 @@ describe("timestamp links and transcript playback", () => {
     vi.mocked(fetchEpisode).mockImplementation(async (id) => episode(id));
     vi.mocked(fetchTranscript).mockImplementation(async (id) => ({
       episode_id: id,
+      total: 2, limit: 500, offset: 0, has_next: false,
       segments: [
         { segment_id: `${id}-1`, start_ms: 0, end_ms: 60000, text: "第一段原文" },
         { segment_id: `${id}-2`, start_ms: 60000, end_ms: 120000, text: "第二段原文" },
@@ -70,7 +71,7 @@ describe("timestamp links and transcript playback", () => {
     await router.push("/episode/b?t=15");
     await flushPromises();
     expect(wrapper!.get("h2").text()).toBe("单集 b");
-    expect(fetchTranscript).toHaveBeenLastCalledWith("b");
+    expect(fetchTranscript).toHaveBeenLastCalledWith("b", { around_ms: 15000 });
     expect(audio.src).toBe("https://example.test/b.mp3");
     controls.ready(audio);
     await flushPromises();
@@ -87,6 +88,42 @@ describe("timestamp links and transcript playback", () => {
     await flushPromises();
     expect(wrapper!.get("h2").text()).toBe("单集 b");
     expect(audio.src).toBe("https://example.test/b.mp3");
+  });
+
+  it("loads a late timestamp page directly and allows browsing past 500 segments", async () => {
+    vi.mocked(fetchTranscript).mockImplementation(async (id, page = {}) => {
+      const offset = page.around_ms !== undefined ? 500 : (page.offset || 0);
+      return {
+        episode_id: id, total: 1001, limit: 500, offset, has_next: offset < 1000,
+        segments: Array.from({ length: offset === 1000 ? 1 : 500 }, (_, i) => ({
+          segment_id: `${id}-${offset + i}`, start_ms: (offset + i) * 1000,
+          end_ms: (offset + i + 1) * 1000, text: `原文 ${offset + i}`,
+        })),
+      };
+    });
+    await open("/episode/a?t=650");
+    expect(fetchTranscript).toHaveBeenCalledTimes(1);
+    expect(fetchTranscript).toHaveBeenCalledWith("a", { around_ms: 650000 });
+    expect(wrapper!.get('[aria-label="转写分页"]').text()).toContain("共 1001 段");
+    const next = wrapper!.findAll("button").find((button) => button.text() === "下一页转写")!;
+    await next.trigger("click");
+    await flushPromises();
+    expect(fetchTranscript).toHaveBeenLastCalledWith("a", { offset: 1000 });
+    expect(wrapper!.get("button.seg").text()).toContain("原文 1000");
+    expect(next.attributes("disabled")).toBeDefined();
+  });
+
+  it("ignores a stale transcript page when the episode changes", async () => {
+    let resolveOld: (value: any) => void = () => {};
+    vi.mocked(fetchTranscript).mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
+    await open("/episode/a");
+    await router.push("/episode/b");
+    await flushPromises();
+    resolveOld({ episode_id: "a", total: 1, limit: 500, offset: 0, has_next: false,
+      segments: [{ segment_id: "old", start_ms: 0, end_ms: 1000, text: "过期原文" }] });
+    await flushPromises();
+    expect(wrapper!.text()).not.toContain("过期原文");
+    expect(wrapper!.text()).toContain("第一段原文");
   });
 
   it("starts from a clicked transcript and highlights the actual playback position", async () => {
