@@ -14,3 +14,8 @@ CMD ["uvicorn", "services.api.app.main:app", "--host", "0.0.0.0", "--port", "800
 FROM runtime AS semantic
 RUN pip install --no-cache-dir torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir sentence-transformers==6.2.0 sentencepiece
+
+
+FROM runtime AS indexer
+RUN pip install --no-cache-dir confluent-kafka==2.16.0
+CMD ["python", "-m", "services.indexer.consumer"]

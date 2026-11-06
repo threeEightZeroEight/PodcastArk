@@ -57,6 +57,25 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+  # Optional incremental indexer; requires an external reachable Kafka broker.
+  indexer:
+    profiles: ["incremental"]
+    build:
+      context: ..
+      dockerfile: services/Dockerfile.downstream
+      target: indexer
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-mysql+pymysql://podcastark:podcastark@mysql:3306/podcastark_downstream?charset=utf8mb4}
+      ES_URL: http://elasticsearch:9200
+      KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP:-}
+      KAFKA_INDEXER_GROUP: ${KAFKA_INDEXER_GROUP:-podcastark-downstream-indexer-v1}
+      KAFKA_OFFSET_RESET: ${KAFKA_OFFSET_RESET:-earliest}
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
   web:
     build:
       context: ../apps/web
