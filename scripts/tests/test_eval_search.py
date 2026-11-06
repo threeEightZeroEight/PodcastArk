@@ -32,6 +32,15 @@ def test_full_segment_ids_do_not_match_other_episode_suffix():
     assert result["ndcg"] == 0.0
 
 
+def test_latency_includes_request_processing_instead_of_only_es_time(monkeypatch):
+    ticks = iter([100.0, 100.125])
+    monkeypatch.setattr(eval_search, 'perf_counter', lambda: next(ticks))
+    result = eval_search._evaluate(lambda *a, **k: {'mode': 'keyword', 'items': [], 'took_ms': 2},
+                                   SPEC, 10, episode_id=EPISODE)
+    assert result['took_ms'] == 125
+    assert result['es_took_ms'] == 2
+
+
 def test_three_modes_use_exact_same_query_labels_and_k():
     calls = []
 
@@ -136,6 +145,10 @@ def test_experiment_publishes_real_ndcg(monkeypatch, tmp_path):
     assert len(result["modes"]) == 3
     assert all(row["ndcg"] == 1.0 for row in result["modes"])
     assert all(row["recall_at_10"] == 1.0 for row in result["modes"])
+    assert len(result['results']) == 3
+    assert result['query_count'] == 1
+    assert len(result['labels_sha256']) == 64
+    assert result['latency_measurement'] == 'request_elapsed_including_query_encoding'
 
 
 def test_dashboard_top_k_cannot_mislabel_recall_at_10():

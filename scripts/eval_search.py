@@ -14,6 +14,7 @@ import re
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
+from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -96,7 +97,9 @@ def _evaluate(
     selected = mode or spec.get("mode")
     if selected not in SEARCH_MODES:
         raise ValueError(f"unsupported mode: {selected}")
+    started = perf_counter()
     resp = get("/search", q=spec["query"], mode=selected, top_k=top_k)
+    elapsed_ms = round((perf_counter() - started) * 1000, 2)
     if not isinstance(resp, dict) or resp.get("mode") != selected or not isinstance(resp.get("items"), list):
         raise ValueError(f"invalid search response for {selected}: missing mode/items")
     ranked = [hit["segment_id"] for hit in resp["items"]]
@@ -111,7 +114,7 @@ def _evaluate(
         "first_relevant_rank": first, "hit": first is not None,
         "recall": recall, "rr": (1.0 / first) if first else 0.0,
         "ndcg": _ndcg_at_k(ranked, relevant, top_k),
-        "took_ms": resp.get("took_ms"), "total": resp.get("total"),
+        "took_ms": elapsed_ms, "es_took_ms": resp.get("took_ms"), "total": resp.get("total"),
         "status": resp.get("mode"),
     }
 

@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -51,6 +52,9 @@ def _write_report(payload: Dict, path: Path) -> None:
         f"- query: {payload['query']}",
         f"- top_k: {payload['top_k']}",
         f"- created_at: {payload['created_at']}",
+        f"- queries per mode: {payload.get('query_count')}",
+        f"- labels SHA256: {payload.get('labels_sha256')}",
+        "- latency: HTTP request elapsed time, including query encoding; ES took is kept separately in JSON results.",
         "",
         "| mode | recall@10 | MRR | nDCG | latency_ms |",
         "| --- | --- | --- | --- | --- |",
@@ -99,6 +103,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "modes": _modes_from_summary(summary),
         "top_k": args.top_k,
         "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "query_count": len(data["queries"]),
+        "labels_sha256": hashlib.sha256(Path(args.queries).read_bytes()).hexdigest(),
+        "latency_measurement": "request_elapsed_including_query_encoding",
+        "label_scope": data.get("_meta", {}),
+        "results": results,
+        "summary": summary,
     }
 
     out_dir = REPO_ROOT / "data" / "experiments"

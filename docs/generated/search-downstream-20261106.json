@@ -1,0 +1,1267 @@
+{
+  "experiment_id": "downstream-20261106",
+  "query": "ep_c9930a5f1fae674cde0072c13e2f4",
+  "modes": [
+    {
+      "mode": "keyword",
+      "recall_at_10": 0.083,
+      "mrr": 0.017,
+      "ndcg": 0.032,
+      "latency_ms": 411
+    },
+    {
+      "mode": "semantic",
+      "recall_at_10": 0.0,
+      "mrr": 0.0,
+      "ndcg": 0.0,
+      "latency_ms": 554
+    },
+    {
+      "mode": "hybrid",
+      "recall_at_10": 0.083,
+      "mrr": 0.083,
+      "ndcg": 0.083,
+      "latency_ms": 613
+    }
+  ],
+  "top_k": 10,
+  "created_at": "2026-11-06T22:33:16",
+  "query_count": 14,
+  "labels_sha256": "a7e1c3d9e6d97a68c3468e57562bb610c8c0a73b8c2d0a1cf830fe357478a006",
+  "latency_measurement": "request_elapsed_including_query_encoding",
+  "label_scope": {
+    "episode_id": "ep_c9930a5f1fae674cde0072c13e2f4",
+    "episode_title": "EP000 – About the Show (The Real Python Podcast)",
+    "corpus": "14 indexed transcript segments in current podcastark-handover/segment_index.json",
+    "relevance_basis": "Manual review of current 14 real English transcript segments; legacy segN IDs are expanded with episode_id before exact matching.",
+    "limitations": "Only one episode annotated; unannotated hits from other episodes may be relevant. Results are regression checks, not representative estimates of full-corpus quality."
+  },
+  "results": [
+    {
+      "id": "kw-python",
+      "mode": "keyword",
+      "query": "Python",
+      "ranked": [
+        "ep_94e358946b1ab52b1f4fd98e71372_seg481",
+        "ep_b65d3e310879f0d69cd7135fc8d80_seg872",
+        "ep_8c8c6e1d03abe49cea2d605fefd1a_seg248",
+        "ep_3ff6d10c54e6038522aebbf52a60d_seg1031",
+        "ep_92dfdd1dc396ee6ebdfdb953195d2_seg430",
+        "ep_aaa0652f463f2a6b99fd5476be0c3_seg617",
+        "ep_f284ab9a016857d4f956fc84d6af7_seg1463",
+        "ep_12b551d4b717b01fbbab1c0f7ff97_seg1522",
+        "ep_12b551d4b717b01fbbab1c0f7ff97_seg1580",
+        "ep_22319007418e377c6fa84c106050a_seg1073"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg0",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg12",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg3",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg4"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 403.24,
+      "es_took_ms": 17,
+      "total": 268880,
+      "status": "keyword"
+    },
+    {
+      "id": "kw-python",
+      "mode": "semantic",
+      "query": "Python",
+      "ranked": [
+        "ep_22319007418e377c6fa84c106050a_seg1073",
+        "ep_22319007418e377c6fa84c106050a_seg3615",
+        "ep_22319007418e377c6fa84c106050a_seg5171",
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg1944",
+        "ep_8e93045e0fe6cda05dc022f5eba6b_seg2346",
+        "ep_8e93045e0fe6cda05dc022f5eba6b_seg2360",
+        "ep_adaa4fba0d5108d9783f640dbea89_seg767",
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg2132",
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg2679",
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg2700"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg0",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg12",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg3",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg4"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 529.6,
+      "es_took_ms": 29,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "kw-python",
+      "mode": "hybrid",
+      "query": "Python",
+      "ranked": [
+        "ep_22319007418e377c6fa84c106050a_seg1073",
+        "ep_22319007418e377c6fa84c106050a_seg3615",
+        "ep_22319007418e377c6fa84c106050a_seg5171",
+        "ep_12b551d4b717b01fbbab1c0f7ff97_seg1522",
+        "ep_12b551d4b717b01fbbab1c0f7ff97_seg1580",
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg1944",
+        "ep_22319007418e377c6fa84c106050a_seg2195",
+        "ep_22319007418e377c6fa84c106050a_seg2200",
+        "ep_22319007418e377c6fa84c106050a_seg2230",
+        "ep_22319007418e377c6fa84c106050a_seg2948"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg0",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg12",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg3",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg4"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 671.41,
+      "es_took_ms": 173,
+      "total": 200,
+      "status": "hybrid"
+    },
+    {
+      "id": "kw-subscribe",
+      "mode": "keyword",
+      "query": "subscribe",
+      "ranked": [
+        "ep_22319007418e377c6fa84c106050a_seg5983",
+        "ep_8e93045e0fe6cda05dc022f5eba6b_seg2356",
+        "ep_22319007418e377c6fa84c106050a_seg5756",
+        "ep_5badc42da68319d9188cc3166ee35_seg2213",
+        "ep_bd83cdf2e0c4aca9512b7136117e7_seg1775",
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg3035",
+        "ep_7639fefbef5e77e60cfbe67ec8c7d_seg2161",
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg3657",
+        "ep_ae5c11bc58861358729034acf9949_seg519",
+        "ep_19d1703a81ca12bdde8f35d713ab5_seg2009"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg13"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 392.62,
+      "es_took_ms": 11,
+      "total": 295,
+      "status": "keyword"
+    },
+    {
+      "id": "kw-subscribe",
+      "mode": "semantic",
+      "query": "subscribe",
+      "ranked": [
+        "ep_8e93045e0fe6cda05dc022f5eba6b_seg2356",
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg1918",
+        "ep_22319007418e377c6fa84c106050a_seg5983",
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg3035",
+        "ep_5b8e57bb11367c9bcc7590793eb01_seg1495",
+        "ep_bd83cdf2e0c4aca9512b7136117e7_seg1775",
+        "ep_2aa6546d972db65f3503232938d6e_seg1091",
+        "ep_5da26fbc6d4e198e4ff3f0808b6cc_seg2077",
+        "ep_22319007418e377c6fa84c106050a_seg5756",
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg1323"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg13"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 563.28,
+      "es_took_ms": 68,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "kw-subscribe",
+      "mode": "hybrid",
+      "query": "subscribe",
+      "ranked": [
+        "ep_8e93045e0fe6cda05dc022f5eba6b_seg2356",
+        "ep_22319007418e377c6fa84c106050a_seg5983",
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg3035",
+        "ep_bd83cdf2e0c4aca9512b7136117e7_seg1775",
+        "ep_22319007418e377c6fa84c106050a_seg5756",
+        "ep_5badc42da68319d9188cc3166ee35_seg2213",
+        "ep_2aa6546d972db65f3503232938d6e_seg1091",
+        "ep_7639fefbef5e77e60cfbe67ec8c7d_seg2161",
+        "ep_5da26fbc6d4e198e4ff3f0808b6cc_seg2077",
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg3657"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg13"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 595.22,
+      "es_took_ms": 132,
+      "total": 200,
+      "status": "hybrid"
+    },
+    {
+      "id": "sem-en-about",
+      "mode": "keyword",
+      "query": "a weekly conversation about using Python in the real world",
+      "ranked": [
+        "ep_2aa6546d972db65f3503232938d6e_seg19",
+        "ep_5da26fbc6d4e198e4ff3f0808b6cc_seg9",
+        "ep_b3c68a3df7253d0315f511e83a2b1_seg15",
+        "ep_f77b09d8e5c9dbcc9e4006e23c74f_seg9",
+        "ep_023c2792902e7d6e7f164479bc62e_seg16",
+        "ep_02b50fdee90959a8db4514fcfb436_seg14",
+        "ep_0476d4045ff5e7b02b2825c152b2f_seg10",
+        "ep_057ad53ac28e21326a0695d716bbb_seg14",
+        "ep_06fab960a85c7929b814d2dcdf0ec_seg19",
+        "ep_087ae164848bc897d155cae81e130_seg7"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 440.56,
+      "es_took_ms": 46,
+      "total": 268880,
+      "status": "keyword"
+    },
+    {
+      "id": "sem-en-about",
+      "mode": "semantic",
+      "query": "a weekly conversation about using Python in the real world",
+      "ranked": [
+        "ep_2aa6546d972db65f3503232938d6e_seg19",
+        "ep_5da26fbc6d4e198e4ff3f0808b6cc_seg9",
+        "ep_f77b09d8e5c9dbcc9e4006e23c74f_seg9",
+        "ep_21ffa1e23b7a19a3536f571928df3_seg16",
+        "ep_91e9d11c7c4ad77a2b4ed22e97902_seg17",
+        "ep_b3c68a3df7253d0315f511e83a2b1_seg15",
+        "ep_22319007418e377c6fa84c106050a_seg15",
+        "ep_a66e8c1985df0663489a3dbb63201_seg19",
+        "ep_78b9332441999f3baf3598be101df_seg32",
+        "ep_996c47cff1977190735c8912ed711_seg20"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 571.53,
+      "es_took_ms": 62,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "sem-en-about",
+      "mode": "hybrid",
+      "query": "a weekly conversation about using Python in the real world",
+      "ranked": [
+        "ep_2aa6546d972db65f3503232938d6e_seg19",
+        "ep_5da26fbc6d4e198e4ff3f0808b6cc_seg9",
+        "ep_f77b09d8e5c9dbcc9e4006e23c74f_seg9",
+        "ep_b3c68a3df7253d0315f511e83a2b1_seg15",
+        "ep_02b50fdee90959a8db4514fcfb436_seg14",
+        "ep_06fab960a85c7929b814d2dcdf0ec_seg19",
+        "ep_087ae164848bc897d155cae81e130_seg7",
+        "ep_12164a00e53b07847e7b60c0c9ade_seg15",
+        "ep_1237730e7766e37ec9accd840e5f2_seg14",
+        "ep_19287d363653695c8eb283445c87b_seg15"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 755.16,
+      "es_took_ms": 250,
+      "total": 200,
+      "status": "hybrid"
+    },
+    {
+      "id": "sem-en-subscribe",
+      "mode": "keyword",
+      "query": "how do I subscribe to this show",
+      "ranked": [
+        "ep_b33f2240bc0606f6a7e8ba54bc03a_seg199",
+        "ep_2dff5ef771bb124f3731d6f511679_seg472",
+        "ep_8cbebcd1b7bccb972bd0288b558db_seg646",
+        "ep_8cbebcd1b7bccb972bd0288b558db_seg19",
+        "ep_2108e70681fd11332f6325de94b4e_seg762",
+        "ep_efbc1cf81e312fbe1b2d005f98bac_seg436",
+        "ep_5badc42da68319d9188cc3166ee35_seg314",
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg389",
+        "ep_92dfdd1dc396ee6ebdfdb953195d2_seg1176",
+        "ep_bd83cdf2e0c4aca9512b7136117e7_seg1276"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg13"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 444.99,
+      "es_took_ms": 23,
+      "total": 98920,
+      "status": "keyword"
+    },
+    {
+      "id": "sem-en-subscribe",
+      "mode": "semantic",
+      "query": "how do I subscribe to this show",
+      "ranked": [
+        "ep_8e93045e0fe6cda05dc022f5eba6b_seg2356",
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg1918",
+        "ep_5badc42da68319d9188cc3166ee35_seg2213",
+        "ep_ae5c11bc58861358729034acf9949_seg1513",
+        "ep_2aa6546d972db65f3503232938d6e_seg1091",
+        "ep_5da26fbc6d4e198e4ff3f0808b6cc_seg2077",
+        "ep_22319007418e377c6fa84c106050a_seg5756",
+        "ep_86723236a2313b97f22a72a57209d_seg1403",
+        "ep_5ba91c05927f7974676befe3d0873_seg1301",
+        "ep_5ebd483e2fa82f05a5151e3bf34ac_seg1466"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg13"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 536.36,
+      "es_took_ms": 59,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "sem-en-subscribe",
+      "mode": "hybrid",
+      "query": "how do I subscribe to this show",
+      "ranked": [
+        "ep_8e93045e0fe6cda05dc022f5eba6b_seg2356",
+        "ep_5badc42da68319d9188cc3166ee35_seg2213",
+        "ep_22319007418e377c6fa84c106050a_seg5756",
+        "ep_bd83cdf2e0c4aca9512b7136117e7_seg1276",
+        "ep_22319007418e377c6fa84c106050a_seg5983",
+        "ep_22319007418e377c6fa84c106050a_seg3683",
+        "ep_bd83cdf2e0c4aca9512b7136117e7_seg1775",
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg3035",
+        "ep_2aa6546d972db65f3503232938d6e_seg1091",
+        "ep_5da26fbc6d4e198e4ff3f0808b6cc_seg2077"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg13"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 667.5,
+      "es_took_ms": 199,
+      "total": 200,
+      "status": "hybrid"
+    },
+    {
+      "id": "sem-en-host",
+      "mode": "keyword",
+      "query": "who is the host of the podcast",
+      "ranked": [
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg31",
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg5",
+        "ep_92dfdd1dc396ee6ebdfdb953195d2_seg1226",
+        "ep_ae5c11bc58861358729034acf9949_seg516",
+        "ep_422dd85aecc6778e1c713bd1987e1_seg670",
+        "ep_2aa6546d972db65f3503232938d6e_seg18",
+        "ep_7c491ed830b92c22d41d0af68613f_seg9",
+        "ep_9b62155e6075aba44137069bcc0dd_seg174",
+        "ep_e853aaed8cd4c3b93fd066c843371_seg444",
+        "ep_0b8a6f3e5a270dbc936b0e5c26652_seg11"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg0",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg3"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 439.77,
+      "es_took_ms": 35,
+      "total": 268880,
+      "status": "keyword"
+    },
+    {
+      "id": "sem-en-host",
+      "mode": "semantic",
+      "query": "who is the host of the podcast",
+      "ranked": [
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg919",
+        "ep_22319007418e377c6fa84c106050a_seg1622",
+        "ep_22319007418e377c6fa84c106050a_seg1902",
+        "ep_22319007418e377c6fa84c106050a_seg4045",
+        "ep_330192288903acba431c1f2844053_seg2809",
+        "ep_b6d78cc03e086615321e3ac3834bc_seg1993",
+        "ep_22319007418e377c6fa84c106050a_seg1884",
+        "ep_22319007418e377c6fa84c106050a_seg1930",
+        "ep_22319007418e377c6fa84c106050a_seg5999",
+        "ep_2aa6546d972db65f3503232938d6e_seg1092"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg0",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg3"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 547.35,
+      "es_took_ms": 60,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "sem-en-host",
+      "mode": "hybrid",
+      "query": "who is the host of the podcast",
+      "ranked": [
+        "ep_92dfdd1dc396ee6ebdfdb953195d2_seg1226",
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg5",
+        "ep_e853aaed8cd4c3b93fd066c843371_seg444",
+        "ep_22319007418e377c6fa84c106050a_seg1622",
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg31",
+        "ep_22319007418e377c6fa84c106050a_seg1902",
+        "ep_22319007418e377c6fa84c106050a_seg4045",
+        "ep_330192288903acba431c1f2844053_seg2809",
+        "ep_22319007418e377c6fa84c106050a_seg1884",
+        "ep_22319007418e377c6fa84c106050a_seg1930"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg0",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg3"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 822.24,
+      "es_took_ms": 330,
+      "total": 200,
+      "status": "hybrid"
+    },
+    {
+      "id": "sem-en-topics",
+      "mode": "keyword",
+      "query": "what will future episodes cover",
+      "ranked": [
+        "ep_a66e8c1985df0663489a3dbb63201_seg268",
+        "ep_a66e8c1985df0663489a3dbb63201_seg550",
+        "ep_70eb837fdcf99ecf72ae6fd2dea49_seg1521",
+        "ep_8e93045e0fe6cda05dc022f5eba6b_seg382",
+        "ep_977ccca731664e8601ebd4ffecdec_seg841",
+        "ep_5a4218192d547895d61dfa804af54_seg223",
+        "ep_7d2afd3b4568d384492cddf4366b2_seg497",
+        "ep_88b710f31c3dafa6611ceae77a138_seg1223",
+        "ep_5a4218192d547895d61dfa804af54_seg489",
+        "ep_d8beb4c178b6feae1df5263f140b6_seg442"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg12",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 419.97,
+      "es_took_ms": 18,
+      "total": 22282,
+      "status": "keyword"
+    },
+    {
+      "id": "sem-en-topics",
+      "mode": "semantic",
+      "query": "what will future episodes cover",
+      "ranked": [
+        "ep_8e93045e0fe6cda05dc022f5eba6b_seg116",
+        "ep_876f186e20b56613781b985829a6f_seg259",
+        "ep_d8beb4c178b6feae1df5263f140b6_seg263",
+        "ep_330192288903acba431c1f2844053_seg1313",
+        "ep_22319007418e377c6fa84c106050a_seg3464",
+        "ep_51157ff3042104234040c10c75486_seg48",
+        "ep_5da26fbc6d4e198e4ff3f0808b6cc_seg1982",
+        "ep_f284ab9a016857d4f956fc84d6af7_seg1259",
+        "ep_650d98266e1e2b2694373c7c1d7c0_seg283",
+        "ep_3c2721f057b1485826cb83583bba4_seg1321"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg12",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 554.08,
+      "es_took_ms": 57,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "sem-en-topics",
+      "mode": "hybrid",
+      "query": "what will future episodes cover",
+      "ranked": [
+        "ep_22319007418e377c6fa84c106050a_seg3464",
+        "ep_d8beb4c178b6feae1df5263f140b6_seg442",
+        "ep_77785a2e0cad6eb7cfb422ddf8d66_seg36",
+        "ep_8e93045e0fe6cda05dc022f5eba6b_seg792",
+        "ep_cbb4bdeb7f4fc2a2ada7806462349_seg515",
+        "ep_70eb837fdcf99ecf72ae6fd2dea49_seg1434",
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg1806",
+        "ep_5b8e57bb11367c9bcc7590793eb01_seg1454",
+        "ep_5ba91c05927f7974676befe3d0873_seg218",
+        "ep_b6d78cc03e086615321e3ac3834bc_seg1676"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg12",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 606.2,
+      "es_took_ms": 114,
+      "total": 200,
+      "status": "hybrid"
+    },
+    {
+      "id": "sem-zh-about",
+      "mode": "keyword",
+      "query": "关于在实际工作中使用 Python 的播客",
+      "ranked": [
+        "ep_94e358946b1ab52b1f4fd98e71372_seg481",
+        "ep_b65d3e310879f0d69cd7135fc8d80_seg872",
+        "ep_8c8c6e1d03abe49cea2d605fefd1a_seg248",
+        "ep_3ff6d10c54e6038522aebbf52a60d_seg1031",
+        "ep_92dfdd1dc396ee6ebdfdb953195d2_seg430",
+        "ep_aaa0652f463f2a6b99fd5476be0c3_seg617",
+        "ep_f284ab9a016857d4f956fc84d6af7_seg1463",
+        "ep_12b551d4b717b01fbbab1c0f7ff97_seg1522",
+        "ep_12b551d4b717b01fbbab1c0f7ff97_seg1580",
+        "ep_22319007418e377c6fa84c106050a_seg1073"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 420.26,
+      "es_took_ms": 18,
+      "total": 268880,
+      "status": "keyword"
+    },
+    {
+      "id": "sem-zh-about",
+      "mode": "semantic",
+      "query": "关于在实际工作中使用 Python 的播客",
+      "ranked": [
+        "ep_650d98266e1e2b2694373c7c1d7c0_seg26",
+        "ep_78b9332441999f3baf3598be101df_seg33",
+        "ep_996c47cff1977190735c8912ed711_seg21",
+        "ep_ae5c11bc58861358729034acf9949_seg22",
+        "ep_c99735eee369486f294e0022c7039_seg36",
+        "ep_d8beb4c178b6feae1df5263f140b6_seg35",
+        "ep_f284ab9a016857d4f956fc84d6af7_seg22",
+        "ep_7d2afd3b4568d384492cddf4366b2_seg14",
+        "ep_0b8a6f3e5a270dbc936b0e5c26652_seg12",
+        "ep_0fd54a2b1f393e4e103e0a29a06ad_seg11"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 555.11,
+      "es_took_ms": 54,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "sem-zh-about",
+      "mode": "hybrid",
+      "query": "关于在实际工作中使用 Python 的播客",
+      "ranked": [
+        "ep_650d98266e1e2b2694373c7c1d7c0_seg26",
+        "ep_94e358946b1ab52b1f4fd98e71372_seg481",
+        "ep_78b9332441999f3baf3598be101df_seg33",
+        "ep_b65d3e310879f0d69cd7135fc8d80_seg872",
+        "ep_8c8c6e1d03abe49cea2d605fefd1a_seg248",
+        "ep_996c47cff1977190735c8912ed711_seg21",
+        "ep_3ff6d10c54e6038522aebbf52a60d_seg1031",
+        "ep_ae5c11bc58861358729034acf9949_seg22",
+        "ep_92dfdd1dc396ee6ebdfdb953195d2_seg430",
+        "ep_c99735eee369486f294e0022c7039_seg36"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 558.94,
+      "es_took_ms": 68,
+      "total": 200,
+      "status": "hybrid"
+    },
+    {
+      "id": "sem-zh-notes",
+      "mode": "keyword",
+      "query": "在哪里可以看到节目的笔记和资源",
+      "ranked": [],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg12"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 381.1,
+      "es_took_ms": 7,
+      "total": 0,
+      "status": "keyword"
+    },
+    {
+      "id": "sem-zh-notes",
+      "mode": "semantic",
+      "query": "在哪里可以看到节目的笔记和资源",
+      "ranked": [
+        "ep_4f00119df3535f692b504e423d641_seg1172",
+        "ep_662cffdebc76da6ed99b4deff8d7b_seg1234",
+        "ep_8183738cade3c4da2bca44f68dd78_seg827",
+        "ep_88b710f31c3dafa6611ceae77a138_seg1458",
+        "ep_977ccca731664e8601ebd4ffecdec_seg1105",
+        "ep_9bc3588526b0c07e3cf78dfd90068_seg659",
+        "ep_ae6873a731d6f1a09a4a07a258944_seg765",
+        "ep_b129b7d33023e4653680cfa29609b_seg2170",
+        "ep_b33f2240bc0606f6a7e8ba54bc03a_seg1203",
+        "ep_b9baba1ee1fd7bff1851c7ff51965_seg1118"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg12"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 582.12,
+      "es_took_ms": 91,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "sem-zh-notes",
+      "mode": "hybrid",
+      "query": "在哪里可以看到节目的笔记和资源",
+      "ranked": [
+        "ep_4f00119df3535f692b504e423d641_seg1172",
+        "ep_662cffdebc76da6ed99b4deff8d7b_seg1234",
+        "ep_8183738cade3c4da2bca44f68dd78_seg827",
+        "ep_88b710f31c3dafa6611ceae77a138_seg1458",
+        "ep_977ccca731664e8601ebd4ffecdec_seg1105",
+        "ep_9bc3588526b0c07e3cf78dfd90068_seg659",
+        "ep_ae6873a731d6f1a09a4a07a258944_seg765",
+        "ep_b129b7d33023e4653680cfa29609b_seg2170",
+        "ep_b33f2240bc0606f6a7e8ba54bc03a_seg1203",
+        "ep_b9baba1ee1fd7bff1851c7ff51965_seg1118"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg12"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 480.41,
+      "es_took_ms": 19,
+      "total": 200,
+      "status": "hybrid"
+    },
+    {
+      "id": "sem-en-paraphrase",
+      "mode": "keyword",
+      "query": "the show features industry experts and teachers",
+      "ranked": [
+        "ep_c1a0001529d8b9525beb7500c8599_seg750",
+        "ep_b8f8b304c00c3719b666ebe4b011a_seg557",
+        "ep_23caa55d2229ab9932adb2428faa5_seg417",
+        "ep_d8ca944a087f0ca51a1f907cbb70e_seg703",
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2",
+        "ep_fe5fe4347e3e274ace015bfe9b138_seg85",
+        "ep_2104c8c059004348e14fd3adafcf9_seg17",
+        "ep_85a59d5f3f00d857dfe612618d835_seg18",
+        "ep_2dff5ef771bb124f3731d6f511679_seg254",
+        "ep_330192288903acba431c1f2844053_seg2012"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2"
+      ],
+      "first_relevant_rank": 5,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.2,
+      "ndcg": 0.38685280723454163,
+      "took_ms": 394.76,
+      "es_took_ms": 15,
+      "total": 268880,
+      "status": "keyword"
+    },
+    {
+      "id": "sem-en-paraphrase",
+      "mode": "semantic",
+      "query": "the show features industry experts and teachers",
+      "ranked": [
+        "ep_23caa55d2229ab9932adb2428faa5_seg77",
+        "ep_3ff6d10c54e6038522aebbf52a60d_seg253",
+        "ep_f284ab9a016857d4f956fc84d6af7_seg25",
+        "ep_a018e2608c5d0984de6408f1e0569_seg88",
+        "ep_5badc42da68319d9188cc3166ee35_seg1450",
+        "ep_b6d78cc03e086615321e3ac3834bc_seg795",
+        "ep_6010a2ad0919d09a7cf3dc96c7996_seg98",
+        "ep_a66e8c1985df0663489a3dbb63201_seg804",
+        "ep_5da26fbc6d4e198e4ff3f0808b6cc_seg1622",
+        "ep_a618947e4473ab481944b5df47696_seg558"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 553.74,
+      "es_took_ms": 80,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "sem-en-paraphrase",
+      "mode": "hybrid",
+      "query": "the show features industry experts and teachers",
+      "ranked": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2",
+        "ep_f284ab9a016857d4f956fc84d6af7_seg25",
+        "ep_86bb8c16a2fc52ccd9443538275cf_seg1044",
+        "ep_85a59d5f3f00d857dfe612618d835_seg18",
+        "ep_3c2721f057b1485826cb83583bba4_seg827",
+        "ep_22319007418e377c6fa84c106050a_seg5376",
+        "ep_b6d78cc03e086615321e3ac3834bc_seg926",
+        "ep_70eb837fdcf99ecf72ae6fd2dea49_seg174",
+        "ep_2aa6546d972db65f3503232938d6e_seg20",
+        "ep_1a2b7beac1d1b64e24f6eac5bc22e_seg648"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2"
+      ],
+      "first_relevant_rank": 1,
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "took_ms": 553.02,
+      "es_took_ms": 71,
+      "total": 200,
+      "status": "hybrid"
+    },
+    {
+      "id": "hyb-en-about",
+      "mode": "keyword",
+      "query": "a weekly conversation about using Python in the real world",
+      "ranked": [
+        "ep_2aa6546d972db65f3503232938d6e_seg19",
+        "ep_5da26fbc6d4e198e4ff3f0808b6cc_seg9",
+        "ep_b3c68a3df7253d0315f511e83a2b1_seg15",
+        "ep_f77b09d8e5c9dbcc9e4006e23c74f_seg9",
+        "ep_023c2792902e7d6e7f164479bc62e_seg16",
+        "ep_02b50fdee90959a8db4514fcfb436_seg14",
+        "ep_0476d4045ff5e7b02b2825c152b2f_seg10",
+        "ep_057ad53ac28e21326a0695d716bbb_seg14",
+        "ep_06fab960a85c7929b814d2dcdf0ec_seg19",
+        "ep_087ae164848bc897d155cae81e130_seg7"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 420.32,
+      "es_took_ms": 24,
+      "total": 268880,
+      "status": "keyword"
+    },
+    {
+      "id": "hyb-en-about",
+      "mode": "semantic",
+      "query": "a weekly conversation about using Python in the real world",
+      "ranked": [
+        "ep_2aa6546d972db65f3503232938d6e_seg19",
+        "ep_5da26fbc6d4e198e4ff3f0808b6cc_seg9",
+        "ep_f77b09d8e5c9dbcc9e4006e23c74f_seg9",
+        "ep_21ffa1e23b7a19a3536f571928df3_seg16",
+        "ep_91e9d11c7c4ad77a2b4ed22e97902_seg17",
+        "ep_b3c68a3df7253d0315f511e83a2b1_seg15",
+        "ep_22319007418e377c6fa84c106050a_seg15",
+        "ep_a66e8c1985df0663489a3dbb63201_seg19",
+        "ep_78b9332441999f3baf3598be101df_seg32",
+        "ep_996c47cff1977190735c8912ed711_seg20"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 518.14,
+      "es_took_ms": 15,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "hyb-en-about",
+      "mode": "hybrid",
+      "query": "a weekly conversation about using Python in the real world",
+      "ranked": [
+        "ep_2aa6546d972db65f3503232938d6e_seg19",
+        "ep_5da26fbc6d4e198e4ff3f0808b6cc_seg9",
+        "ep_f77b09d8e5c9dbcc9e4006e23c74f_seg9",
+        "ep_b3c68a3df7253d0315f511e83a2b1_seg15",
+        "ep_02b50fdee90959a8db4514fcfb436_seg14",
+        "ep_06fab960a85c7929b814d2dcdf0ec_seg19",
+        "ep_087ae164848bc897d155cae81e130_seg7",
+        "ep_12164a00e53b07847e7b60c0c9ade_seg15",
+        "ep_1237730e7766e37ec9accd840e5f2_seg14",
+        "ep_19287d363653695c8eb283445c87b_seg15"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg1"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 567.53,
+      "es_took_ms": 78,
+      "total": 200,
+      "status": "hybrid"
+    },
+    {
+      "id": "hyb-en-notes",
+      "mode": "keyword",
+      "query": "show notes and resources at realpython.com",
+      "ranked": [
+        "ep_8d3e1160d7b1345545cce60f1ca66_seg18",
+        "ep_023c2792902e7d6e7f164479bc62e_seg14",
+        "ep_12b551d4b717b01fbbab1c0f7ff97_seg1822",
+        "ep_22319007418e377c6fa84c106050a_seg5994",
+        "ep_330192288903acba431c1f2844053_seg784",
+        "ep_7639fefbef5e77e60cfbe67ec8c7d_seg1750",
+        "ep_7639fefbef5e77e60cfbe67ec8c7d_seg2116",
+        "ep_7639fefbef5e77e60cfbe67ec8c7d_seg929",
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg2141",
+        "ep_8e93045e0fe6cda05dc022f5eba6b_seg2371"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg12"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 380.99,
+      "es_took_ms": 10,
+      "total": 93373,
+      "status": "keyword"
+    },
+    {
+      "id": "hyb-en-notes",
+      "mode": "semantic",
+      "query": "show notes and resources at realpython.com",
+      "ranked": [
+        "ep_7076542acbcb04d87d351305c57ff_seg482",
+        "ep_d61bbae5fdad3d84ee24c9c182b48_seg335",
+        "ep_01e2a678518adcf56a22e3f949928_seg519",
+        "ep_b2d851f353c5758344be2d3a3f208_seg371",
+        "ep_d510feb16ead3e51bef248410e833_seg368",
+        "ep_15388bc7d97b60abba8a63c32f367_seg931",
+        "ep_5597db0710777b73a03f9de637997_seg742",
+        "ep_b361e558deacddb38cb5780b3c2bd_seg474",
+        "ep_ed7c81bb2e72d55b6bb22d42a84bd_seg425",
+        "ep_597ac0af997fc8a8b23ed57942791_seg271"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg12"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 569.77,
+      "es_took_ms": 73,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "hyb-en-notes",
+      "mode": "hybrid",
+      "query": "show notes and resources at realpython.com",
+      "ranked": [
+        "ep_15388bc7d97b60abba8a63c32f367_seg931",
+        "ep_5597db0710777b73a03f9de637997_seg742",
+        "ep_25c53e8878e762dcecc735d5f2633_seg794",
+        "ep_33034ec1722f4066f635ec68e6c44_seg606",
+        "ep_8925f54a71890f3ec474221dcafeb_seg628",
+        "ep_5255d823d6c7ce56b529069c8ffd3_seg536",
+        "ep_0721c529c6dbc437557ec2c7ee716_seg526",
+        "ep_d70cd31af4288424d8ae8637ca9be_seg565",
+        "ep_adaa4fba0d5108d9783f640dbea89_seg444",
+        "ep_3e7aa03068e7029d35ae1c7d80a6b_seg13"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg12"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 553.44,
+      "es_took_ms": 43,
+      "total": 200,
+      "status": "hybrid"
+    },
+    {
+      "id": "hyb-zh-topics",
+      "mode": "keyword",
+      "query": "未来节目会邀请哪些嘉宾",
+      "ranked": [],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 389.26,
+      "es_took_ms": 5,
+      "total": 0,
+      "status": "keyword"
+    },
+    {
+      "id": "hyb-zh-topics",
+      "mode": "semantic",
+      "query": "未来节目会邀请哪些嘉宾",
+      "ranked": [
+        "ep_330192288903acba431c1f2844053_seg2524",
+        "ep_7639fefbef5e77e60cfbe67ec8c7d_seg1030",
+        "ep_8d7252855cd25b73fcaff2565f43f_seg272",
+        "ep_7c491ed830b92c22d41d0af68613f_seg9",
+        "ep_2aa6546d972db65f3503232938d6e_seg1085",
+        "ep_c30156a55e914bd0034cbea0fee19_seg505",
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg1720",
+        "ep_5ba91c05927f7974676befe3d0873_seg258",
+        "ep_86723236a2313b97f22a72a57209d_seg1399",
+        "ep_12d3266544e096849b02535968bd5_seg120"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 565.19,
+      "es_took_ms": 45,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "hyb-zh-topics",
+      "mode": "hybrid",
+      "query": "未来节目会邀请哪些嘉宾",
+      "ranked": [
+        "ep_330192288903acba431c1f2844053_seg2524",
+        "ep_7639fefbef5e77e60cfbe67ec8c7d_seg1030",
+        "ep_8d7252855cd25b73fcaff2565f43f_seg272",
+        "ep_7c491ed830b92c22d41d0af68613f_seg9",
+        "ep_2aa6546d972db65f3503232938d6e_seg1085",
+        "ep_c30156a55e914bd0034cbea0fee19_seg505",
+        "ep_c8c7dce4f9d96f224cf690a4ac7d2_seg1720",
+        "ep_5ba91c05927f7974676befe3d0873_seg258",
+        "ep_86723236a2313b97f22a72a57209d_seg1399",
+        "ep_12d3266544e096849b02535968bd5_seg120"
+      ],
+      "relevant": [
+        "ep_c9930a5f1fae674cde0072c13e2f4_seg2"
+      ],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "took_ms": 525.77,
+      "es_took_ms": 16,
+      "total": 200,
+      "status": "hybrid"
+    },
+    {
+      "id": "kw-zh-none",
+      "mode": "keyword",
+      "query": "量子计算 纠错",
+      "ranked": [],
+      "relevant": [],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": null,
+      "rr": 0.0,
+      "ndcg": null,
+      "took_ms": 390.16,
+      "es_took_ms": 3,
+      "total": 0,
+      "status": "keyword"
+    },
+    {
+      "id": "kw-zh-none",
+      "mode": "semantic",
+      "query": "量子计算 纠错",
+      "ranked": [
+        "ep_70eb837fdcf99ecf72ae6fd2dea49_seg1242",
+        "ep_7c491ed830b92c22d41d0af68613f_seg38",
+        "ep_8f4ebb721b4436495876c43dc2dda_seg657",
+        "ep_19d1703a81ca12bdde8f35d713ab5_seg349",
+        "ep_7639fefbef5e77e60cfbe67ec8c7d_seg978",
+        "ep_330192288903acba431c1f2844053_seg1874",
+        "ep_3c2721f057b1485826cb83583bba4_seg1414",
+        "ep_3c2721f057b1485826cb83583bba4_seg876",
+        "ep_22319007418e377c6fa84c106050a_seg5609",
+        "ep_5badc42da68319d9188cc3166ee35_seg1496"
+      ],
+      "relevant": [],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": null,
+      "rr": 0.0,
+      "ndcg": null,
+      "took_ms": 558.64,
+      "es_took_ms": 68,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "kw-zh-none",
+      "mode": "hybrid",
+      "query": "量子计算 纠错",
+      "ranked": [
+        "ep_70eb837fdcf99ecf72ae6fd2dea49_seg1242",
+        "ep_7c491ed830b92c22d41d0af68613f_seg38",
+        "ep_8f4ebb721b4436495876c43dc2dda_seg657",
+        "ep_19d1703a81ca12bdde8f35d713ab5_seg349",
+        "ep_7639fefbef5e77e60cfbe67ec8c7d_seg978",
+        "ep_330192288903acba431c1f2844053_seg1874",
+        "ep_3c2721f057b1485826cb83583bba4_seg1414",
+        "ep_3c2721f057b1485826cb83583bba4_seg876",
+        "ep_22319007418e377c6fa84c106050a_seg5609",
+        "ep_5badc42da68319d9188cc3166ee35_seg1496"
+      ],
+      "relevant": [],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": null,
+      "rr": 0.0,
+      "ndcg": null,
+      "took_ms": 504.2,
+      "es_took_ms": 15,
+      "total": 200,
+      "status": "hybrid"
+    },
+    {
+      "id": "sem-en-none",
+      "mode": "keyword",
+      "query": "quantum error correction with surface codes",
+      "ranked": [
+        "ep_01e2a678518adcf56a22e3f949928_seg806",
+        "ep_7ff930e746bf9fc5ad0763b06f98b_seg882",
+        "ep_fe7a992ffbb735121352503ce057a_seg505",
+        "ep_85f3adf7a5f08a89b063c0ac21bf6_seg488",
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg1830",
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg3330",
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg3331",
+        "ep_7c1cc374db87e6a4f1b325da559f4_seg737",
+        "ep_0721c529c6dbc437557ec2c7ee716_seg57",
+        "ep_f284ab9a016857d4f956fc84d6af7_seg1385"
+      ],
+      "relevant": [],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": null,
+      "rr": 0.0,
+      "ndcg": null,
+      "took_ms": 398.52,
+      "es_took_ms": 10,
+      "total": 93758,
+      "status": "keyword"
+    },
+    {
+      "id": "sem-en-none",
+      "mode": "semantic",
+      "query": "quantum error correction with surface codes",
+      "ranked": [
+        "ep_7639fefbef5e77e60cfbe67ec8c7d_seg235",
+        "ep_02b50fdee90959a8db4514fcfb436_seg111",
+        "ep_fd75fa59ef532203d92f62386db17_seg104",
+        "ep_d8beb4c178b6feae1df5263f140b6_seg417",
+        "ep_650d98266e1e2b2694373c7c1d7c0_seg723",
+        "ep_b9baba1ee1fd7bff1851c7ff51965_seg704",
+        "ep_12b551d4b717b01fbbab1c0f7ff97_seg419",
+        "ep_8e93045e0fe6cda05dc022f5eba6b_seg1364",
+        "ep_12b551d4b717b01fbbab1c0f7ff97_seg683",
+        "ep_86bb8c16a2fc52ccd9443538275cf_seg1225"
+      ],
+      "relevant": [],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": null,
+      "rr": 0.0,
+      "ndcg": null,
+      "took_ms": 588.39,
+      "es_took_ms": 103,
+      "total": 200,
+      "status": "semantic"
+    },
+    {
+      "id": "sem-en-none",
+      "mode": "hybrid",
+      "query": "quantum error correction with surface codes",
+      "ranked": [
+        "ep_7ff930e746bf9fc5ad0763b06f98b_seg882",
+        "ep_d8beb4c178b6feae1df5263f140b6_seg417",
+        "ep_650d98266e1e2b2694373c7c1d7c0_seg723",
+        "ep_d859940ea295799f14749e9bf2681_seg186",
+        "ep_662cffdebc76da6ed99b4deff8d7b_seg982",
+        "ep_01e2a678518adcf56a22e3f949928_seg806",
+        "ep_7639fefbef5e77e60cfbe67ec8c7d_seg235",
+        "ep_02b50fdee90959a8db4514fcfb436_seg111",
+        "ep_fd75fa59ef532203d92f62386db17_seg104",
+        "ep_fe7a992ffbb735121352503ce057a_seg505"
+      ],
+      "relevant": [],
+      "first_relevant_rank": null,
+      "hit": false,
+      "recall": null,
+      "rr": 0.0,
+      "ndcg": null,
+      "took_ms": 510.8,
+      "es_took_ms": 45,
+      "total": 200,
+      "status": "hybrid"
+    }
+  ],
+  "summary": {
+    "keyword": {
+      "n": 12,
+      "failed": 0,
+      "hit_rate": 0.083,
+      "mrr": 0.017,
+      "recall@k": 0.083,
+      "ndcg@k": 0.032,
+      "avg_latency_ms": 411
+    },
+    "semantic": {
+      "n": 12,
+      "failed": 0,
+      "hit_rate": 0.0,
+      "mrr": 0.0,
+      "recall@k": 0.0,
+      "ndcg@k": 0.0,
+      "avg_latency_ms": 554
+    },
+    "hybrid": {
+      "n": 12,
+      "failed": 0,
+      "hit_rate": 0.083,
+      "mrr": 0.083,
+      "recall@k": 0.083,
+      "ndcg@k": 0.083,
+      "avg_latency_ms": 613
+    }
+  }
+}
