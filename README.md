@@ -3,6 +3,7 @@
 基于大数据与多模态智能分析的播客内容发现与语义检索平台。从"发现一档播客"升级到"发现播客中的知识"。
 
 > **新接手开发者请先读 [`docs/development.md`](docs/development.md)**（环境准备、依赖服务、数据库初始化、CLI、端到端验收、故障排查）。
+> **成员 B 完整下游开发**请读 [`docs/DOWNSTREAM.md`](docs/DOWNSTREAM.md)：独立 Docker 环境、真实数据恢复、三模式检索和 Kafka 重放验收。
 > **只改前端**请直接看 [`docs/HANDOVER.md`](docs/HANDOVER.md)（交接清单 + 数据导入）与 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)（部署路径）。
 
 ## 定位

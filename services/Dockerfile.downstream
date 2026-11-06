@@ -1,21 +1,36 @@
-FROM python:3.12-slim AS runtime
+FROM python:3.12-slim AS dependencies
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
 COPY requirements/downstream.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip pip install -r /tmp/requirements.txt
+
+# Keep model dependencies independent of source changes.
+FROM dependencies AS embedding-dependencies
+RUN --mount=type=cache,target=/root/.cache/pip pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
+    && pip install sentence-transformers==6.2.0 sentencepiece==0.2.2
+
+FROM scratch AS source
+WORKDIR /app
 COPY packages/ ./packages/
 COPY services/ ./services/
 COPY jobs/ ./jobs/
 COPY scripts/ ./scripts/
+
+FROM dependencies AS runtime
+COPY --from=source /app/ /app/
 EXPOSE 8000
 CMD ["uvicorn", "services.api.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 
 # CPU inference only; no Whisper, Spark runtime or host site-packages mount.
-FROM runtime AS semantic
-RUN pip install --no-cache-dir torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
-    && pip install --no-cache-dir sentence-transformers==6.2.0 sentencepiece
+FROM embedding-dependencies AS semantic
+COPY --from=source /app/ /app/
+EXPOSE 8000
+CMD ["uvicorn", "services.api.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 
 
-FROM runtime AS indexer
-RUN pip install --no-cache-dir confluent-kafka==2.16.0
+FROM dependencies AS indexer-dependencies
+RUN --mount=type=cache,target=/root/.cache/pip pip install confluent-kafka==2.16.0
+
+FROM indexer-dependencies AS indexer
+COPY --from=source /app/ /app/
 CMD ["python", "-m", "services.indexer.consumer"]

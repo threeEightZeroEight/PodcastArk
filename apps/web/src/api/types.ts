@@ -61,6 +61,27 @@ export interface SearchResponse {
   groups?: EpisodeGroup[];
 }
 
+export interface EpisodeMetadataSearchHit {
+  episode_id: string;
+  podcast_id: string;
+  title: string;
+  description: string;
+  published_at?: string | null;
+  jump_url: string;
+}
+
+export interface EpisodeMetadataSearchResponse {
+  query: string;
+  mode: "metadata";
+  total: number;
+  total_is_exact: boolean;
+  took_ms: number;
+  page: number;
+  page_size: number;
+  has_next: boolean;
+  items: EpisodeMetadataSearchHit[];
+}
+
 export interface Episode {
   episode_id: string;
   podcast_id: string;

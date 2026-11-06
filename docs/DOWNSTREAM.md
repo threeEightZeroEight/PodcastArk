@@ -7,14 +7,18 @@
 前置：Docker Engine/Desktop 和 Compose v2。仓库根执行：
 
 ```powershell
-Copy-Item infra/downstream.env.example infra/downstream.env
+if (!(Test-Path infra/downstream.env)) { Copy-Item infra/downstream.env.example infra/downstream.env }
 docker compose --env-file infra/downstream.env -f infra/docker-compose.downstream.yml config --quiet
 docker compose --env-file infra/downstream.env -f infra/docker-compose.downstream.yml up -d --build
 ```
 
 默认访问 `http://localhost:5173`，API 为 `http://localhost:8000`。数据库使用独立 volume 和 `podcastark_downstream` 库，不复用旧开发栈；首次启动仍需导入交接数据。默认密码仅用于本机，修改 `MYSQL_PASSWORD` 时同步修改 `DATABASE_URL` 中的 URL 编码密码。
 
+Docker Desktop 按用户安装后，如果当前终端还找不到 `docker`，重新打开终端，或将 `$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin` 加入当前进程 PATH；不需要重新安装 Docker。
+
 首次构建 semantic 镜像安装 CPU torch；首次语义查询下载 BGE-M3，模型保存在命名 volume。已有片段向量仍需要同模型的查询编码器。需要断网运行时先完成模型缓存，再设置 `HF_HUB_OFFLINE=1`。只开发关键词搜索可将 `API_TARGET=runtime`、`EMBEDDING_PROVIDER=`，此时语义接口明确返回 501。
+
+观点页默认只展示核验过的候选原文，并明确返回证据不足。要启用相对命题的立场分类，可自行在本地 `infra/downstream.env` 填写 `LLM_PROVIDER/LLM_MODEL/LLM_BASE_URL/LLM_API_KEY` 后重建 API 容器；未填写时不调用付费接口。密钥含 `$` 时用单引号保留字面值，配置文件不入 Git。
 
 ## 数据恢复
 
@@ -24,6 +28,7 @@ docker compose --env-file infra/downstream.env -f infra/docker-compose.downstrea
 
 ```powershell
 docker compose --env-file infra/downstream.env -f infra/docker-compose.downstream.yml exec api python scripts/rebuild_es_from_active_release.py
+docker compose --env-file infra/downstream.env -f infra/docker-compose.downstream.yml exec api python -m services.indexer.backfill
 ```
 
 ## 本机 API 开发
@@ -47,3 +52,9 @@ uv pip compile requirements/downstream.in --python-version 3.12 --universal -o r
 ```
 
 `down` 保留数据；不要使用 `down -v`，除非确实要删除本环境全部数据库和模型缓存。
+
+## 实验结果与限制
+
+运行 `scripts/run_search_experiment.py --api-url http://127.0.0.1:8000` 生成真实结果。宿主机生成的 `data/experiments/*.json` 需要复制到 API 的 `/app/data/experiments/`，该目录有独立持久化卷，管理页面才会读取到结果。也可直接在 API 容器内运行实验。
+
+当前标注只覆盖单集，其他单集的正确结果可能未标注，因此低分不能直接解释为全库检索质量差或相似度准确率。正式质量结论仍需扩大独立标注集。当前数据仅一个 podcast，跨播客实证需要 A 补充其他来源；趋势页目前按已发布主题及节目日期聚合，并未冒充尚未交付的 Spark 趋势产物。

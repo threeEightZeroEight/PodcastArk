@@ -5,8 +5,7 @@ import SearchBar from "../components/SearchBar.vue";
 import SegmentCard from "../components/SegmentCard.vue";
 import { fetchPodcasts, fetchTopics, search, searchEpisodes } from "../api/client";
 import { errorMessage } from "../api/errors";
-import type { SearchResponse, TopicRef } from "../api/types";
-import type { EpisodeMetadataSearchResponse } from "../../../../packages/contracts/types";
+import type { SearchResponse, TopicRef, EpisodeMetadataSearchResponse } from "../api/types";
 
 const router = useRouter();
 const route = useRoute();

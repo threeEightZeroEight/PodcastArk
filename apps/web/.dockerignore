@@ -3,3 +3,4 @@ dist
 .vite
 .git
 *.local
+*.log

@@ -1,5 +1,4 @@
 import axios from "axios";
-import type { EpisodeMetadataSearchResponse } from "../../../../packages/contracts/types";
 import type {
   AdminStats,
   CatalogResponse,
@@ -7,6 +6,7 @@ import type {
   DiscoverResponse,
   Episode,
   EpisodeListResponse,
+  EpisodeMetadataSearchResponse,
   ExperimentSearchResponse,
   GraphData,
   JobListResponse,
