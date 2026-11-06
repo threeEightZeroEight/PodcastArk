@@ -38,4 +38,7 @@ th { font-weight: 700; }
   font-family: ui-monospace, monospace;
   font-size: 12px;
 }
+table { min-width: 590px; }
+td { overflow-wrap: anywhere; }
+td:last-child { max-width: 450px; }
 </style>
