@@ -39,7 +39,12 @@ from services.collector.podcast_index import (
 from services.collector.scheduler import collect_feeds
 from services.worker.analyzers import AnalyzerError
 from services.worker.llm_provider import LLMError, provider_from_env
-from services.worker.search_index import SEGMENT_INDEX_ALIAS, SearchIndexError
+from services.worker.search_index import (
+    EPISODE_INDEX_ALIAS, SEGMENT_INDEX_ALIAS, SearchIndexError,
+)
+from services.worker.episode_search import (
+    build_episode_search_params, parse_episode_search_response,
+)
 from services.worker.search_query import (
     SEARCH_CANDIDATE_LIMIT,
     build_knn_search_params,
@@ -213,6 +218,43 @@ def episode_segments(episode_id: str, limit: int = 50, offset: int = 0) -> Dict:
         }
     finally:
         engine.dispose()
+
+
+@app.get("/search/episodes")
+def search_episodes(
+    q: str,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    podcast_id: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+) -> Dict:
+    """Search titles/descriptions in episode_index, including pre-transcript entries.
+
+    This endpoint does not use Whisper or the query embedding model. It only
+    reports documents already present in episode_index.
+    """
+    query = (q or "").strip()
+    if not query:
+        raise HTTPException(status_code=422, detail="q 不能为空")
+    if len(query) > 500:
+        raise HTTPException(status_code=422, detail="q 最长 500 字符")
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="date_from 不得晚于 date_to")
+    client = _open_search_client()
+    try:
+        response = client.search(
+            EPISODE_INDEX_ALIAS,
+            build_episode_search_params(
+                query, page=page, size=page_size,
+                podcast_id=podcast_id, date_from=date_from, date_to=date_to,
+            ),
+        )
+    except SearchIndexError as exc:
+        raise HTTPException(status_code=503, detail=f"元数据索引不可用：{exc}") from exc
+    return parse_episode_search_response(
+        response, query=query, page=page, size=page_size
+    )
 
 @app.get("/search")
 def search(

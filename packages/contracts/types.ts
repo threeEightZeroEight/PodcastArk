@@ -64,6 +64,32 @@ export interface SearchHit {
   reason: string;
 }
 
+export interface EpisodeMetadataSearchHit {
+  episode_id: string;
+  podcast_id: string;
+  title: string;
+  description: string;
+  author?: string | null;
+  category?: string | null;
+  published_at?: string | null;
+  duration_sec?: number | null;
+  audio_url?: string | null;
+  jump_url: string;
+  bm25_score?: number | null;
+}
+
+export interface EpisodeMetadataSearchResponse {
+  query: string;
+  mode: 'metadata';
+  total: number;
+  total_is_exact: boolean;
+  took_ms: number;
+  page: number;
+  page_size: number;
+  has_next: boolean;
+  items: EpisodeMetadataSearchHit[];
+}
+
 export interface SearchResponse {
   query: string;
   mode: SearchMode;

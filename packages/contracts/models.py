@@ -189,6 +189,32 @@ class SearchHit(BaseModel):
     reason: str
 
 
+class EpisodeMetadataSearchHit(BaseModel):
+    episode_id: str
+    podcast_id: str
+    title: str
+    description: str
+    author: Optional[str] = None
+    category: Optional[str] = None
+    published_at: Optional[str] = None
+    duration_sec: Optional[int] = None
+    audio_url: Optional[str] = None
+    jump_url: str
+    bm25_score: Optional[float] = None
+
+
+class EpisodeMetadataSearchResponse(BaseModel):
+    query: str
+    mode: str = "metadata"
+    total: int = Field(ge=0)
+    total_is_exact: bool
+    took_ms: int = Field(ge=0)
+    page: int = Field(ge=1)
+    page_size: int = Field(ge=1)
+    has_next: bool
+    items: List[EpisodeMetadataSearchHit] = Field(default_factory=list)
+
+
 class SearchResponse(BaseModel):
     query: str
     mode: SearchMode

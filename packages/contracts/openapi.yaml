@@ -70,6 +70,37 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SearchResponse" }
 
+  /search/episodes:
+    get:
+      tags: [search]
+      summary: Search indexed episode metadata before or after audio transcription
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 500 }
+        - name: podcast_id
+          in: query
+          schema: { type: string }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: page_size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: date_from
+          in: query
+          schema: { type: string, format: date }
+        - name: date_to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: BM25 episode metadata hits from episode_index
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EpisodeMetadataSearchResponse" }
+
   /recommendations/home:
     get:
       tags: [recommendations]
@@ -351,6 +382,38 @@ components:
         bm25: { type: number, nullable: true }
         vector: { type: number, nullable: true }
         rrf: { type: number, nullable: true }
+
+    EpisodeMetadataSearchHit:
+      type: object
+      required: [episode_id, podcast_id, title, description, jump_url]
+      properties:
+        episode_id: { type: string }
+        podcast_id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        author: { type: string, nullable: true }
+        category: { type: string, nullable: true }
+        published_at: { type: string, format: date-time, nullable: true }
+        duration_sec: { type: integer, nullable: true }
+        audio_url: { type: string, nullable: true }
+        jump_url: { type: string }
+        bm25_score: { type: number, nullable: true }
+
+    EpisodeMetadataSearchResponse:
+      type: object
+      required: [query, mode, total, total_is_exact, took_ms, page, page_size, has_next, items]
+      properties:
+        query: { type: string }
+        mode: { type: string, enum: [metadata] }
+        total: { type: integer }
+        total_is_exact: { type: boolean }
+        took_ms: { type: integer }
+        page: { type: integer }
+        page_size: { type: integer }
+        has_next: { type: boolean }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/EpisodeMetadataSearchHit" }
 
     SearchHit:
       type: object

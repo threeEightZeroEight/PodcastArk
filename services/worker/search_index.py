@@ -177,7 +177,7 @@ class FakeSearchIndexClient:
             if not self._matches_filters(document, filters):
                 continue
             haystack = " ".join(
-                str(document.get(field, "")) for field in ("text", "episode_title", "podcast_title")
+                str(document.get(field, "")) for field in ("text", "episode_title", "podcast_title", "title", "description", "author", "category")
             ).lower()
             score = float(sum(haystack.count(token) for token in terms))
             if score > 0:
