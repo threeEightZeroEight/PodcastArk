@@ -154,8 +154,10 @@ def list_episodes(
 
 
 @app.get("/episodes/{episode_id}/segments")
-def episode_segments(episode_id: str, limit: int = 50) -> Dict:
+def episode_segments(episode_id: str, limit: int = 50, offset: int = 0) -> Dict:
+    """Return a stable page of segments with the active topic release."""
     limit = max(1, min(limit, 200))
+    offset = max(0, offset)
     session_factory, engine = _open()
     try:
         with session_factory() as session:
@@ -164,15 +166,20 @@ def episode_segments(episode_id: str, limit: int = 50) -> Dict:
             ).scalar()
             if episode is None:
                 raise HTTPException(status_code=404, detail="episode 不存在")
+            total = int(session.execute(
+                text("SELECT COUNT(*) FROM segments WHERE episode_id = :e"),
+                {"e": episode_id},
+            ).scalar() or 0)
             active = session.execute(
                 text("SELECT release_id FROM topic_active_release WHERE id = 'current'")
             ).scalar()
             rows = session.execute(
                 text(
                     "SELECT s.id, s.start_ms, s.end_ms, s.text FROM segments s "
-                    "WHERE s.episode_id = :e ORDER BY s.start_ms LIMIT :limit"
+                    "WHERE s.episode_id = :e ORDER BY s.start_ms, s.id "
+                    "LIMIT :limit OFFSET :offset"
                 ),
-                {"e": episode_id, "limit": limit},
+                {"e": episode_id, "limit": limit, "offset": offset},
             ).fetchall()
             segment_ids = [row.id for row in rows]
             topic_map: Dict[str, List[str]] = {}
@@ -191,7 +198,15 @@ def episode_segments(episode_id: str, limit: int = 50) -> Dict:
             item = dict(row._mapping)
             item["topic_ids"] = topic_map.get(row.id, [])
             items.append(item)
-        return {"count": len(items), "active_release": active, "items": items}
+        return {
+            "count": len(items),
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "has_next": offset + len(items) < total,
+            "active_release": active,
+            "items": items,
+        }
     finally:
         engine.dispose()
 
@@ -334,9 +349,10 @@ def get_episode(episode_id: str) -> Dict:
 
 
 @app.get("/episodes/{episode_id}/transcript")
-def episode_transcript(episode_id: str, limit: int = 500) -> Dict:
-    """单集转写段落（对齐 `openapi.yaml` `TranscriptResponse`）。不存在 → 404。只读。"""
+def episode_transcript(episode_id: str, limit: int = 500, offset: int = 0) -> Dict:
+    """Return ordered transcript pages; older callers keep using segments."""
     limit = max(1, min(limit, 5000))
+    offset = max(0, offset)
     session_factory, engine = _open()
     try:
         with session_factory() as session:
@@ -345,15 +361,24 @@ def episode_transcript(episode_id: str, limit: int = 500) -> Dict:
             ).scalar()
             if exists is None:
                 raise HTTPException(status_code=404, detail="episode 不存在")
+            total = int(session.execute(
+                text("SELECT COUNT(*) FROM segments WHERE episode_id = :e"),
+                {"e": episode_id},
+            ).scalar() or 0)
             rows = session.execute(
                 text(
                     "SELECT id, start_ms, end_ms, text FROM segments "
-                    "WHERE episode_id = :e ORDER BY start_ms LIMIT :limit"
+                    "WHERE episode_id = :e ORDER BY start_ms, id "
+                    "LIMIT :limit OFFSET :offset"
                 ),
-                {"e": episode_id, "limit": limit},
+                {"e": episode_id, "limit": limit, "offset": offset},
             ).fetchall()
         return {
             "episode_id": episode_id,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "has_next": offset + len(rows) < total,
             "segments": [
                 {
                     "segment_id": row.id,
@@ -366,6 +391,7 @@ def episode_transcript(episode_id: str, limit: int = 500) -> Dict:
         }
     finally:
         engine.dispose()
+
 
 _PAGE_SIZE = 50
 

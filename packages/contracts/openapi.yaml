@@ -116,6 +116,14 @@ paths:
           in: path
           required: true
           schema: { type: string }
+        - name: limit
+          in: query
+          description: Maximum transcript segments per page (1-5000; default 500).
+          schema: { type: integer, minimum: 1, maximum: 5000, default: 500 }
+        - name: offset
+          in: query
+          description: Number of transcript segments to skip.
+          schema: { type: integer, minimum: 0, default: 0 }
       responses:
         "200":
           description: 转写段落
@@ -585,6 +593,10 @@ components:
       required: [episode_id, segments]
       properties:
         episode_id: { type: string }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+        has_next: { type: boolean }
         segments:
           type: array
           items: { $ref: "#/components/schemas/TranscriptSegment" }
