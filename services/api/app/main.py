@@ -16,13 +16,15 @@ import json
 import os
 import re
 import uuid
+from time import perf_counter
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from sqlalchemy import bindparam, text
 
 from services.api.app.db.session import session_factory_from_env
+from services.api.app.metrics import SearchMetrics
 from services.api.app.recommendation import normalize_interests, recommendation_items
 from services.api.app.opinion_compare import (
     build_comparison, classify_relative_stance, select_evidence,
@@ -56,6 +58,16 @@ from services.worker.search_query import (
 )
 
 app = FastAPI(title="PodcastArk API (minimal, read-only)")
+SEARCH_METRICS = SearchMetrics()
+
+
+@app.middleware("http")
+async def measure_search(request: Request, call_next):
+    started = perf_counter()
+    response = await call_next(request)
+    if request.url.path in ("/search", "/search/episodes") and response.status_code == 200:
+        SEARCH_METRICS.observe((perf_counter() - started) * 1000)
+    return response
 
 
 def _open():
@@ -530,7 +542,8 @@ def admin_jobs(
             }
             for row in rows
         ]
-        return {"total": int(total or 0), "page": page, "items": items}
+        return {"total": int(total or 0), "page": page, "page_size": _PAGE_SIZE,
+                "has_next": (page - 1) * _PAGE_SIZE + len(items) < int(total or 0), "items": items}
     finally:
         engine.dispose()
 
@@ -541,7 +554,8 @@ def admin_stats() -> Dict:
     - `indexed_segments`：优先取 ES `segment_index` 真实计数（ES 不可用则 0）。
     - `metadata_index_delay_sec` / `full_index_delay_sec`：真实计算 `avg(indexed_at - created_at)`
       （规格 §R1：元数据/片段两阶段索引）。
-    - `search_latency_p95_ms`：暂无延迟采样存储 → 0（如实，不伪造测量值）。
+    - `search_latency_p95_ms`：本进程最近 1000 次成功搜索的处理时间，含 query embedding；
+      不含网络传输，无样本时 null，进程重启后重置。
     """
     session_factory, engine = _open()
     try:
@@ -569,12 +583,14 @@ def admin_stats() -> Dict:
 
     jobs = {row.status: int(row.c) for row in job_rows}
     indexed = 0
+    search_available = False
     es_url = (os.environ.get("ES_URL") or "").strip()
     if es_url:
         from services.worker.elasticsearch_index import ElasticsearchIndexClient
 
         try:
             indexed = int(ElasticsearchIndexClient(es_url).documents_count(SEGMENT_INDEX_ALIAS))
+            search_available = True
         except Exception:  # noqa: BLE001 - ES 不可用时不计入，不冒充
             indexed = 0
     meta_delays: List[float] = []
@@ -594,7 +610,8 @@ def admin_stats() -> Dict:
         "audio_hours": round(int(counts.total_duration) / 3600.0, 2),
         "indexed_segments": indexed,
         "processing_jobs": jobs,
-        "search_latency_p95_ms": 0,
+        **SEARCH_METRICS.snapshot(),
+        "search_backend_available": search_available,
         "metadata_index_delay_sec": int(sum(meta_delays) / len(meta_delays)) if meta_delays else 0,
         "full_index_delay_sec": int(sum(full_delays) / len(full_delays)) if full_delays else 0,
     }

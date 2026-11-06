@@ -13,16 +13,12 @@ function render(stats: AdminStats) {
   chart.setOption({
     tooltip: { trigger: "item" },
     legend: { bottom: 0 },
+    title: { text: "任务状态分布", textStyle: { fontSize: 14 } },
     series: [
       {
         type: "pie",
         radius: ["40%", "70%"],
-        data: [
-          { name: "podcasts", value: stats.podcasts },
-          { name: "episodes", value: stats.episodes },
-          { name: "segments", value: stats.segments },
-          { name: "indexed", value: stats.indexed_segments },
-        ],
+        data: Object.entries(stats.processing_jobs).map(([name, value]) => ({ name, value })),
       },
     ],
   });

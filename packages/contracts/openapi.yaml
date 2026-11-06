@@ -787,7 +787,10 @@ components:
         processing_jobs:
           type: object
           additionalProperties: { type: integer }
-        search_latency_p95_ms: { type: integer }
+        search_latency_p95_ms: { type: number, nullable: true, description: "本进程最近1000次成功搜索的服务端处理时间，无样本为null，重启重置。" }
+        search_sample_count: { type: integer }
+        search_latency_scope: { type: string }
+        search_backend_available: { type: boolean }
         metadata_index_delay_sec: { type: integer }
         full_index_delay_sec: { type: integer }
 
@@ -808,10 +811,12 @@ components:
 
     JobListResponse:
       type: object
-      required: [total, page, items]
+      required: [total, page, page_size, has_next, items]
       properties:
         total: { type: integer }
         page: { type: integer }
+        page_size: { type: integer }
+        has_next: { type: boolean }
         items:
           type: array
           items: { $ref: "#/components/schemas/JobListItem" }

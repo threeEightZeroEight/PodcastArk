@@ -309,7 +309,10 @@ export interface AdminStats {
   audio_hours: number;
   indexed_segments: number;
   processing_jobs: ProcessingJobCounts;
-  search_latency_p95_ms: number;
+  search_latency_p95_ms: number | null;
+  search_sample_count: number;
+  search_latency_scope: string;
+  search_backend_available: boolean;
   metadata_index_delay_sec: number;
   full_index_delay_sec: number;
 }
@@ -328,6 +331,8 @@ export interface JobListItem {
 export interface JobListResponse {
   total: number;
   page: number;
+  page_size: number;
+  has_next: boolean;
   items: JobListItem[];
 }
 

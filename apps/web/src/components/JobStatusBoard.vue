@@ -21,9 +21,9 @@ defineProps<{ items: JobListItem[]; total: number }>();
         <tr v-for="job in items" :key="job.job_id">
           <td class="mono">{{ job.job_id.slice(0, 10) }}</td>
           <td>{{ job.job_type }}</td>
-          <td :class="{ skip: job.status === 'FAILED' }">{{ job.status }}</td>
+          <td>{{ job.status }}</td>
           <td>{{ job.retry_count }}</td>
-          <td class="muted">{{ job.error || "-" }}</td>
+          <td>{{ job.error || "-" }}</td>
         </tr>
       </tbody>
     </table>
@@ -31,6 +31,9 @@ defineProps<{ items: JobListItem[]; total: number }>();
 </template>
 
 <style scoped>
+table, th, td { color: #000; background: transparent; }
+th { font-weight: 700; }
+.card { overflow-x: auto; }
 .mono {
   font-family: ui-monospace, monospace;
   font-size: 12px;

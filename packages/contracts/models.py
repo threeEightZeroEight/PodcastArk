@@ -395,7 +395,10 @@ class AdminStats(BaseModel):
     audio_hours: float = Field(ge=0)
     indexed_segments: int = Field(ge=0)
     processing_jobs: dict[str, int] = Field(default_factory=dict)
-    search_latency_p95_ms: int = Field(ge=0)
+    search_latency_p95_ms: Optional[float] = Field(default=None, ge=0)
+    search_sample_count: int = Field(default=0, ge=0)
+    search_latency_scope: str = "process_last_1000_successful_searches"
+    search_backend_available: bool = False
     metadata_index_delay_sec: int = Field(ge=0)
     full_index_delay_sec: int = Field(ge=0)
 
