@@ -1,29 +1,34 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
+import EpisodeTile from "../components/EpisodeTile.vue";
+import AppIcon from "../components/AppIcon.vue";
 import { fetchEpisodes } from "../api/client";
-import type { EpisodeListResponse } from "../api/types";
+import { errorMessage } from "../api/errors";
+import type { EpisodeListItem, EpisodeListResponse } from "../api/types";
 
-const router = useRouter();
 const data = ref<EpisodeListResponse | null>(null);
 const error = ref("");
+const loading = ref(false);
 const status = ref("");
 const page = ref(1);
 const pageSize = 60;
+let request = 0;
 
 const totalPages = computed(() => (data.value ? Math.max(1, Math.ceil(data.value.total / pageSize)) : 1));
 
 async function load() {
+  const current = ++request;
   error.value = "";
+  loading.value = true;
   try {
-    data.value = await fetchEpisodes({
+    const result = await fetchEpisodes({
       status: status.value || undefined,
       limit: pageSize,
       offset: (page.value - 1) * pageSize,
     });
-  } catch (exc: any) {
-    error.value = exc?.response?.data?.detail || String(exc?.message || exc);
-  }
+    if (current === request) data.value = result;
+  } catch (cause) { if (current === request) error.value = errorMessage(cause); }
+  finally { if (current === request) loading.value = false; }
 }
 
 function go(next: number) {
@@ -33,44 +38,59 @@ function go(next: number) {
 }
 
 onMounted(load);
+
+function statusLabel(status: string) {
+  switch (status) {
+    case "INDEXED": return "原文已就绪";
+    case "TRANSCRIBING": return "转写中";
+    case "QUEUED": return "排队中";
+    case "FAILED": return "处理未完成";
+    default: return status;
+  }
+}
+function caption(episode: EpisodeListItem) {
+  return [episode.published_at?.slice(0, 10), statusLabel(episode.status)].filter(Boolean).join(" / ");
+}
 </script>
 
 <template>
-  <div>
-    <h2>全部单集</h2>
-    <div class="card row">
-      <span class="muted">状态过滤</span>
-      <select v-model="status" @change="() => { page = 1; load(); }">
+  <div class="catalog-view">
+    <header class="page-heading"><div><h1>给下一次聆听，留个位置。</h1><p>浏览完整单集，回到每一段声音的出处。</p></div><AppIcon name="library" :size="30" /></header>
+    <div class="catalog-controls">
+      <label>节目状态<select v-model="status" aria-label="节目状态" @change="() => { page = 1; load(); }">
         <option value="">全部</option>
         <option value="INDEXED">已索引 INDEXED</option>
         <option value="TRANSCRIBING">转写中</option>
         <option value="QUEUED">排队</option>
         <option value="FAILED">失败</option>
-      </select>
-      <span class="muted" v-if="data">共 {{ data.total }} 集（第 {{ page }}/{{ totalPages }} 页）</span>
+      </select></label>
+      <span v-if="data">共 {{ data.total }} 集，当前第 {{ page }} / {{ totalPages }} 页</span>
     </div>
-    <p v-if="error" class="skip">{{ error }}</p>
-    <div v-if="data" class="card">
-      <table>
-        <thead>
-          <tr>
-            <th>标题</th>
-            <th>状态</th>
-            <th>时长(min)</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="ep in data.items" :key="ep.id" style="cursor: pointer" @click="router.push(`/episode/${ep.id}`)">
-            <td>{{ ep.title }}</td>
-            <td :class="{ skip: ep.status === 'FAILED' }">{{ ep.status }}</td>
-            <td>{{ ep.duration_sec ? Math.round(ep.duration_sec / 60) : "-" }}</td>
-          </tr>
-        </tbody>
-      </table>
+    <p v-if="error" class="error-state" role="alert">{{ error }}</p>
+    <p v-if="loading" class="loading-state" role="status">正在整理节目资料库…</p>
+    <div v-if="data" class="catalog-grid" :aria-busy="loading">
+      <EpisodeTile v-for="episode in data.items" :key="episode.id" :episode-id="episode.id" :title="episode.title" :caption="caption(episode)" :reason="episode.duration_sec ? `${Math.round(episode.duration_sec / 60)} 分钟` : undefined" />
     </div>
-    <div class="row" v-if="data">
-      <button :disabled="page <= 1" @click="go(page - 1)">上一页</button>
-      <button :disabled="page >= totalPages" @click="go(page + 1)">下一页</button>
+    <div v-if="data && !data.items.length && !loading" class="empty-state"><h2>这里还没有单集。</h2><p>可以切换节目状态，查看其他内容。</p></div>
+    <nav class="row pagination" v-if="data" aria-label="单集分页">
+      <button :disabled="loading || page <= 1" @click="go(page - 1)">上一页</button><span>第 {{ page }} / {{ totalPages }} 页</span><button :disabled="loading || page >= totalPages" @click="go(page + 1)">下一页</button>
+    </nav>
+    <div class="catalog-footer">
+      <AppIcon name="book" :size="16" /><span>原文尚未就绪的节目，也可以先浏览标题与音频。</span>
     </div>
   </div>
 </template>
+
+<style scoped>
+.page-heading > .app-icon { color: #b9cd9b; margin-bottom: 8px; }
+.catalog-controls { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 23px; margin-bottom: 28px; border-bottom: 1px solid var(--line); }
+.catalog-controls label { display: flex; align-items: center; gap: 14px; font-size: 13px; color: #c2d2ab; }
+.catalog-controls select { min-width: 180px; font-size: 13px; }
+.catalog-controls > span { color: var(--muted); font-size: 12px; }
+.catalog-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 33px 23px; }
+.catalog-grid[aria-busy="true"] { opacity: .5; pointer-events: none; }
+.pagination { padding-top: 20px; border-top: 1px solid var(--line); font-size: 13px; color: #bfceac; }
+.catalog-footer { display: flex; align-items: center; gap: 9px; margin-top: 29px; font-size: 12px; color: #b6c89f; }
+@media (max-width: 1150px) { .catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .page-heading > .app-icon { display: none; }.catalog-controls { align-items: start; flex-direction: column; gap: 14px; }.catalog-controls label { width: 100%; justify-content: space-between; }.catalog-controls select { min-width: 0; width: 200px; }.catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 27px 15px; }.catalog-footer { line-height: 1.9; align-items: start; }.catalog-footer .app-icon { margin-top: 4px; } }
+</style>
