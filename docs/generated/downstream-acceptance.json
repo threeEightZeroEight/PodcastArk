@@ -1,0 +1,103 @@
+{
+  "profile": "downstream",
+  "query": "Python",
+  "ok": true,
+  "checks": [
+    {
+      "name": "api_database",
+      "ok": true,
+      "details": {
+        "status": "ok",
+        "migration": "0006_topic_releases"
+      }
+    },
+    {
+      "name": "index_vector_coverage",
+      "ok": true,
+      "details": {
+        "episodes": 318,
+        "segments": 268880,
+        "with_vectors": 268880
+      }
+    },
+    {
+      "name": "search_keyword",
+      "ok": true,
+      "details": {
+        "hits": 5,
+        "first_segment": "ep_94e358946b1ab52b1f4fd98e71372_seg481"
+      }
+    },
+    {
+      "name": "search_semantic",
+      "ok": true,
+      "details": {
+        "hits": 5,
+        "first_segment": "ep_22319007418e377c6fa84c106050a_seg1073"
+      }
+    },
+    {
+      "name": "search_hybrid",
+      "ok": true,
+      "details": {
+        "hits": 5,
+        "first_segment": "ep_22319007418e377c6fa84c106050a_seg1073"
+      }
+    },
+    {
+      "name": "metadata_search",
+      "ok": true,
+      "details": {
+        "matches": 318
+      }
+    },
+    {
+      "name": "transcript_timestamp_page",
+      "ok": true,
+      "details": {
+        "episode": "ep_94e358946b1ab52b1f4fd98e71372",
+        "segments": 762,
+        "late_page_offset": 760,
+        "covers_more_than_500_segments": true
+      }
+    },
+    {
+      "name": "interest_recommendation",
+      "ok": true,
+      "details": {
+        "items": 5,
+        "section": "INTEREST_MATCH"
+      }
+    },
+    {
+      "name": "proposition_sources",
+      "ok": true,
+      "details": {
+        "topic": "fbb7da513902017b",
+        "verified_candidates": 2,
+        "insufficient_evidence": true
+      }
+    },
+    {
+      "name": "admin_stats",
+      "ok": true,
+      "details": {
+        "podcasts": 1,
+        "episodes": 318,
+        "segments": 268880,
+        "audio_hours": 311.24,
+        "indexed_segments": 268880,
+        "processing_jobs": {
+          "SUCCESS": 2540,
+          "FAILED": 1
+        },
+        "search_latency_p95_ms": 11636.75,
+        "search_sample_count": 4,
+        "search_latency_scope": "process_last_1000_successful_searches",
+        "search_backend_available": true,
+        "metadata_index_delay_sec": 83116,
+        "full_index_delay_sec": 83116
+      }
+    }
+  ]
+}

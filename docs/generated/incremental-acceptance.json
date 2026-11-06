@@ -16,12 +16,12 @@
     {
       "topic": "podcast.index.updated",
       "partition": 0,
-      "offset": 2
+      "offset": 4
     },
     {
       "topic": "podcast.episode.discovered",
       "partition": 0,
-      "offset": 2
+      "offset": 4
     }
   ]
 }

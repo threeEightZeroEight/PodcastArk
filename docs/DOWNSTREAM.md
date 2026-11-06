@@ -53,6 +53,18 @@ uv pip compile requirements/downstream.in --python-version 3.12 --universal -o r
 
 `down` 保留数据；不要使用 `down -v`，除非确实要删除本环境全部数据库和模型缓存。
 
+## 下游独立验收
+
+不运行采集或 Kafka 也可以验证恢复后的数据和页面 API：
+
+```powershell
+.venv/Scripts/python.exe scripts/verify_downstream.py --api-url http://127.0.0.1:5173/api
+```
+
+脚本只读检查数据库健康、所有片段向量的覆盖率、三种搜索、元数据检索、长转写定位、推荐去重和原文引用。任何错误均以非零退出，不把 501/503 当成零命中实验。前端 `npm test` 验证交互；CI 同时运行 Python、索引消费者、实验脚本测试及前端测试/生产构建。
+
+本轮实际恢复：318 集（317 集全文已索引、1 集失败但元数据可查）、268,880 条片段及向量。浏览器已验证真实音频的 `?t=65` 跳转和同音频再次定位；管理表格为黑字、无底纹。
+
 ## 本机 Kafka 增量重放
 
 已经有上游 Kafka 时，使用基础 Compose 的 `incremental` profile 并填写可达的 `KAFKA_BOOTSTRAP`。单机验收可以使用附加文件：
