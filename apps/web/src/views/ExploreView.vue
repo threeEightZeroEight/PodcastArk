@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import KnowledgeGraph from "../components/KnowledgeGraph.vue";
 import TrendChart from "../components/TrendChart.vue";
 import OpinionCompare from "../components/OpinionCompare.vue";
+import AppIcon from "../components/AppIcon.vue";
 import { fetchTopics, fetchTopicGraph, fetchTopicOpinions, fetchTopicTrend } from "../api/client";
 import { errorMessage } from "../api/errors";
 import type { GraphData, OpinionResponse, TrendResponse, TopicRef } from "../api/types";
@@ -91,9 +92,9 @@ async function compare() {
 </script>
 
 <template>
-  <div>
-    <h2>知识探索</h2>
-    <div class="card row">
+  <div class="explore-view">
+    <header class="page-heading"><div><h1>让观点相遇，让原文说话。</h1><p>沿着主题发现关联，围绕一个明确命题比较证据。</p></div><AppIcon name="compass" :size="31" /></header>
+    <div class="card row explore-controls">
       <label>主题 <select :value="topicId" aria-label="选择主题" @change="selectTopic(($event.target as HTMLSelectElement).value)">
         <option value="" disabled>选择一个已发布主题</option>
         <option v-for="topic in topics" :key="topic.id" :value="topic.id">{{ topic.name }}</option>
@@ -105,14 +106,13 @@ async function compare() {
       </select>
       <button :disabled="!topicId || loading" @click="load(topicId)">刷新主题</button>
     </div>
-    <p v-if="error" class="skip" role="alert">{{ error }}</p>
+    <p v-if="error" class="error-state" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">主题加载中…</p>
     <p v-if="catalogLoading" role="status">正在加载主题目录…</p>
     <p v-else-if="!topics.length && !error" class="muted">暂无已发布主题，请先导入主题发布结果。</p>
-    <KnowledgeGraph v-if="graph" :data="graph" @select-topic="selectTopic" @open-source="(path) => router.push(path)" />
-    <TrendChart v-if="trend" :data="trend" />
+    <div class="explore-visuals"><KnowledgeGraph v-if="graph" :data="graph" @select-topic="selectTopic" @open-source="(path) => router.push(path)" /><TrendChart v-if="trend" :data="trend" /></div>
     <p v-if="trend" class="muted">趋势按当前主题关联的节目发布日期统计。</p>
-    <form class="card" @submit.prevent="compare">
+    <form class="card proposition-form" @submit.prevent="compare">
       <label for="proposition">围绕明确命题比较观点</label>
       <p class="muted">每条观点必须有原文来源；单一播客或证据不足时不强行划分正反方。</p>
       <div class="row">
@@ -121,7 +121,25 @@ async function compare() {
       </div>
     </form>
     <p v-if="opinionLoading" role="status">正在检索并核验引用…</p>
-    <p v-if="opinionError" class="skip" role="alert">{{ opinionError }}</p>
+    <p v-if="opinionError" class="error-state" role="alert">{{ opinionError }}</p>
     <OpinionCompare v-if="opinions" :data="opinions" />
   </div>
 </template>
+
+<style scoped>
+.page-heading > .app-icon { margin-bottom: 9px; color: #bdcf9d; }
+.explore-controls { gap: 15px; padding: 17px 20px; }
+.explore-controls label { display: inline-flex; gap: 12px; align-items: center; color: #c8d8b1; font-size: 13px; flex: 1; min-width: 0; }
+.explore-controls label select { min-width: 180px; max-width: 360px; flex: 1; }
+.explore-controls select { font-size: 13px; }
+.explore-controls button { font-size: 13px; }
+.explore-visuals { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.explore-visuals > :deep(.card) { margin-bottom: 5px; }
+.proposition-form { margin-top: 27px; padding: 27px; border-color: #52683a; }
+.proposition-form > label { font: 500 26px/1.4 var(--font-reading); color: #edf4e3; }
+.proposition-form .muted { font-size: 14px; line-height: 1.9; margin: 11px 0 19px; }
+.proposition-form input { min-height: 47px; }
+.proposition-form button { min-height: 47px; }
+@media (max-width: 1100px) { .explore-visuals { grid-template-columns: 1fr; }.explore-controls label select { max-width: 100%; } }
+@media (max-width: 760px) { .page-heading > .app-icon { display: none; }.explore-controls { gap: 12px; padding-inline: 16px; }.explore-controls label { flex-basis: 100%; font-size: 14px; }.explore-controls label select { min-width: 0; }.proposition-form { padding: 22px 18px; }.proposition-form > label { font-size: 24px; }.proposition-form .muted { font-size: 15px; }.proposition-form input { flex-basis: 100% !important; width: 100%; } }
+</style>

@@ -10,7 +10,7 @@ function fmt(ms: number): string {
 </script>
 
 <template>
-  <div class="card">
+  <div class="card opinion-panel">
     <h3>观点对比：{{ data.topic_name }}</h3>
     <p v-if="data.proposition">命题：{{ data.proposition }}</p>
     <p v-if="data.insufficient_evidence" class="skip" role="status">
@@ -38,13 +38,14 @@ function fmt(ms: number): string {
 </template>
 
 <style scoped>
-h3 {
-  margin: 0 0 8px;
-  font-size: 16px;
-}
-.stance {
-  border-left: 3px solid var(--accent);
-  padding-left: 10px;
-  margin: 10px 0;
-}
+h3 { margin: 0 0 15px; font-size: 25px; }
+.stance { border-top: 1px solid #455735; padding-top: 20px; margin-top: 20px; }
+.stance > p, .stance li { font-size: 16px; line-height: 1.85; }
+.stance .muted { font-size: 14px; }
+blockquote { font: 400 18px/1.9 var(--font-reading); color: #d4e2c3; margin: 18px 0; padding: 20px 23px; background: #192315; border-radius: 9px; }
+.stance a { display: inline-flex; align-items: center; min-height: 44px; font: 400 14px/1.8 var(--font-reading); color: #daedb4; text-decoration: underline; text-decoration-color: #829a62; text-underline-offset: 5px; }
+summary { cursor: pointer; font-size: 14px; min-height: 44px; line-height: 1.85; padding-block: 10px; color: #c4d4ad; }
+ul { padding-left: 22px; }
+.stance li { margin-bottom: 21px; }
+@media (max-width: 760px) { blockquote { padding: 17px; font-size: 17px; } h3 { font-size: 23px; } }
 </style>
