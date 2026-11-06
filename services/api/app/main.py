@@ -23,6 +23,7 @@ from fastapi import FastAPI, HTTPException, Query
 from sqlalchemy import bindparam, text
 
 from services.api.app.db.session import session_factory_from_env
+from services.api.app.recommendation import normalize_interests, recommendation_items
 from services.collector.discovery import build_candidate, find_existing_podcast_id
 from services.collector.feeds import FeedSpec
 from services.collector.fetcher import HttpFeedFetcher
@@ -849,14 +850,47 @@ def generate_playlist(payload: Dict) -> Dict:
     }
 
 @app.get("/recommendations/home")
-def recommendations_home(user_id: Optional[str] = None, limit: int = 10) -> Dict:
-    """首页推荐（对齐 `openapi.yaml` `RecommendationResponse`；规格 §7.3）。
+def recommendations_home(
+    user_id: Optional[str] = None,
+    limit: int = 10,
+    interests: Optional[List[str]] = Query(None),
+) -> Dict:
+    """Interest-driven segment recommendations or explicitly marked cold start.
 
-    规格在有用户行为时用 `0.5·content_sim + 0.3·user_topic_weight + 0.2·quality_score`；
-    **当前无用户行为存储** → 一律走**冷启动**：返回最新已索引 episode 分区，
-    `reason` 明确标注"最新上线（冷启动）"，不伪造个性化。只读。
+    No user interaction table exists yet. user_id alone does not imply
+    personalization. The optional interests query uses the *same* BGE-M3
+    vector space as segment search; absent interests fall back to latest.
     """
     limit = max(1, min(limit, 50))
+    if interests is not None:
+        try:
+            labels = normalize_interests(interests)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        query = "；".join(labels)
+        vector = _open_query_embedder().embed_queries([query])[0]
+        client = _open_search_client()
+        try:
+            result = parse_search_response(
+                client.search(
+                    SEGMENT_INDEX_ALIAS,
+                    build_knn_search_params(
+                        vector, size=min(SEARCH_CANDIDATE_LIMIT, max(50, limit * 6))
+                    ),
+                ),
+                mode="semantic",
+            )
+        except SearchIndexError as exc:
+            raise HTTPException(status_code=503, detail=f"推荐索引不可用：{exc}") from exc
+        except AnalyzerError as exc:
+            raise HTTPException(status_code=503, detail=f"embedding 不可用：{exc}") from exc
+        items = recommendation_items(result["items"], labels, limit)
+        return {"sections": [{
+            "type": "INTEREST_MATCH",
+            "title": "与你的兴趣相关的播客片段",
+            "items": items,
+        }]}
+
     session_factory, engine = _open()
     try:
         with session_factory() as session:
@@ -886,6 +920,7 @@ def recommendations_home(user_id: Optional[str] = None, limit: int = 10) -> Dict
         for row in rows
     ]
     return {"sections": [{"type": "LATEST_EPISODES", "title": "最新上线", "items": items}]}
+
 
 _QA_DEFAULT_TOP_K = 8
 

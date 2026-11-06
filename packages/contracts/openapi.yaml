@@ -79,6 +79,19 @@ paths:
           in: query
           required: false
           schema: { type: string }
+        - name: interests
+          in: query
+          required: false
+          description: Repeatable anonymous interest tags, e.g. interests=Python&interests=AI (1-8). Triggers actual content-based segment recommendations.
+          schema:
+            type: array
+            items: { type: string, maxLength: 100 }
+          style: form
+          explode: true
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, default: 10, minimum: 1, maximum: 50 }
       responses:
         "200":
           description: 推荐分区
