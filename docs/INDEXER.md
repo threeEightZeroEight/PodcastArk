@@ -38,6 +38,16 @@ from MySQL using scripts/rebuild_es_from_active_release.py, then launch API.
 The handover ES segment JSON lacks text_vector; directly importing it does
 not restore usable semantic search. Do not compute vectors again.
 
+Full rebuild only includes episodes with status INDEXED. To make metadata-only
+search cover other episodes (e.g., the one failed handover episode), run AFTER
+the full rebuild from the API container:
+
+    docker compose --env-file infra/downstream.env -f infra/docker-compose.downstream.yml exec api python -m services.indexer.backfill --dry-run
+    docker compose --env-file infra/downstream.env -f infra/docker-compose.downstream.yml exec api python -m services.indexer.backfill
+
+This appends metadata docs to episode_index, leaving indexed episode topic IDs,
+segment_index and all stored embeddings intact.
+
 ## Optional incremental deployment (only if Kafka is available)
 
 The downstream Compose stack does not launch Kafka. Reuse an existing
