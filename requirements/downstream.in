@@ -1,0 +1,9 @@
+# API and MySQL -> ES restoration; versions match the repository's uv.lock.
+alembic==1.20.1
+elasticsearch==9.5.1
+fastapi==0.162.0
+feedparser==6.0.14
+httpx==0.28.1
+pymysql==1.2.3
+sqlalchemy==2.1.6
+uvicorn==0.54.0

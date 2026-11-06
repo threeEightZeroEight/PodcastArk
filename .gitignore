@@ -30,6 +30,9 @@ dist/
 
 # Worker 本地音频存储（AUDIO_STORAGE_ROOT，避免本地音频入库）
 /data/
+/podcastark-handover/
+/.cache/
+/infra/downstream.env
 # 原型参考图（仅本地参考，不入库）
 docs/img/
 
