@@ -9,7 +9,7 @@
   python scripts/run_search_experiment.py --api-url http://127.0.0.1:8000
   python scripts/run_search_experiment.py --top-k 10 --experiment-id search-demo-1
 
-能力边界（如实）：`nDCG` 暂不计算（返回 `null`）；样本小、cosine 相似度非准确率，指标仅作回归对照。
+能力边界：三模式使用相同查询和完整片段标注，计算 nDCG@10；标注仅覆盖一个单集。
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def _modes_from_summary(summary: Dict[str, Dict]) -> List[Dict]:
                 "mode": mode,
                 "recall_at_10": stats.get("recall@k"),
                 "mrr": stats.get("mrr"),
-                "ndcg": None,  # 未计算（不伪造）
+                "ndcg": stats.get("ndcg@k"),
                 "latency_ms": stats.get("avg_latency_ms"),
             }
         )
@@ -61,7 +61,7 @@ def _write_report(payload: Dict, path: Path) -> None:
             f"{mode['ndcg']} | {mode['latency_ms']} |"
         )
     lines.append("")
-    lines.append("> 小样本 + cosine 相似度非准确率；nDCG 未计算；指标仅作回归对照。")
+    lines.append("> 三种模式使用相同查询和标注。标注仅覆盖一个单集；未标注的其他单集命中可能相关，因此指标仅作回归对照。")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -70,9 +70,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="run_search_experiment", description=__doc__)
     parser.add_argument("--queries", default=str(eval_search.DEFAULT_QUERIES))
     parser.add_argument("--api-url", default=os.environ.get("PODCASTARK_API_URL") or None)
-    parser.add_argument("--top-k", type=int, default=10)
+    parser.add_argument("--top-k", type=int, default=10,
+                        help="Dashboard contract reports Recall@10; must be 10")
     parser.add_argument("--experiment-id", default=None)
     args = parser.parse_args(argv)
+    if args.top_k != 10:
+        parser.error("the dashboard contract requires --top-k 10 for Recall@10")
 
     eval_search._load_env_file()
     os.environ.setdefault("ES_URL", "http://127.0.0.1:9200")
@@ -80,9 +83,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     data = json.loads(Path(args.queries).read_text(encoding="utf-8"))
     get = eval_search._make_get(args.api_url)
 
-    results: List[Dict] = []
-    for spec in data["queries"]:
-        results.append(eval_search._evaluate(get, spec, args.top_k))
+    eval_search._validate_corpus_labels(get, data)
+    results = eval_search._evaluate_all_modes(get, data, args.top_k)
+    failures = [r for r in results if "error" in r]
+    if failures:
+        for row in failures:
+            print(f"{row['id']} / {row['mode']}: {row['error']}", file=sys.stderr)
+        return 1  # Never publish incomplete/fabricated comparison scores.
     summary = eval_search._summarize(results)
 
     experiment_id = args.experiment_id or f"search-{int(time.time())}-{uuid.uuid4().hex[:6]}"
