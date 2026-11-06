@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { RouterLink } from "vue-router";
 import { usePlayerStore } from "../stores/player";
+import AppIcon from "./AppIcon.vue";
 
 const player = usePlayerStore();
 const audio = ref<HTMLAudioElement | null>(null);
+const volume = ref(1);
+const muted = ref(false);
+const speed = ref(1);
+const cover = computed(() => player.current?.podcastId === "realpython"
+  ? "/images/real-python-logo.png" : player.current?.coverUrl);
 let sourceKey = "";
 let generation = 0;
 let pendingPlay = false;
@@ -101,6 +108,33 @@ function failed() {
   if (player.current) player.reportError("音频加载失败，请点击播放重试。");
 }
 
+function seekInput(event: Event) {
+  if (event.target instanceof HTMLInputElement) player.seekTo(Number(event.target.value));
+}
+
+function skip(seconds: number) {
+  const target = Math.max(0, player.currentTimeMs + seconds * 1000);
+  player.seekTo(player.durationMs ? Math.min(target, player.durationMs) : target);
+}
+
+function changeSpeed() {
+  const speeds = [1, 1.25, 1.5, 2];
+  speed.value = speeds[(speeds.indexOf(speed.value) + 1) % speeds.length];
+  if (audio.value) audio.value.playbackRate = speed.value;
+}
+
+function changeVolume(event: Event) {
+  if (audio.value && event.target instanceof HTMLInputElement) {
+    volume.value = Number(event.target.value);
+    audio.value.volume = volume.value;
+  }
+}
+
+function toggleMuted() {
+  muted.value = !muted.value;
+  if (audio.value) audio.value.muted = muted.value;
+}
+
 watch(() => player.current, synchronizeTrack, { flush: "post" });
 watch(() => player.wantsToPlay, (wanted) => {
   const media = audio.value;
@@ -133,60 +167,61 @@ onBeforeUnmount(() => {
     @error="failed"
   ></audio>
   <footer v-if="player.current" class="playerbar" aria-label="音频播放器">
-    <div class="info">
-      <strong>{{ player.current.episodeTitle }}</strong>
-      <span class="time">{{ fmt(player.currentTimeMs) }} / {{ fmt(player.durationMs) }}</span>
+    <div class="player-identity">
+      <img v-if="cover" :src="cover" :alt="player.current.podcastTitle || '节目封面'" class="player-cover" />
+      <span v-else class="player-cover cover-fallback"><AppIcon name="brand" :size="28" /></span>
+      <div class="info"><RouterLink :to="`/episode/${encodeURIComponent(player.current.episodeId)}`" class="track-title">{{ player.current.episodeTitle }}</RouterLink><span class="player-byline">{{ player.current.podcastTitle || 'PodcastArk' }}</span></div>
     </div>
-    <div class="progress">
-      <input
-        type="range"
-        aria-label="播放进度"
-        min="0"
-        :max="player.durationMs || 1"
-        step="1000"
-        :value="player.currentTimeMs"
-        :disabled="!player.durationMs"
-        @input="player.seekTo(Number(($event.target as HTMLInputElement).value))"
-      />
-      <p v-if="player.error" role="alert">{{ player.error }}</p>
-      <p v-else-if="player.loading" role="status">音频加载中…</p>
+    <div class="player-transport">
+      <div class="transport-buttons"><button class="icon-button skip-control" aria-label="后退 15 秒" title="后退 15 秒" @click="skip(-15)"><AppIcon name="back" :size="18" /></button><button class="icon-button player-toggle" :aria-label="player.wantsToPlay ? '暂停播放' : '播放本集'" @click="player.toggle()"><AppIcon :name="player.wantsToPlay ? 'pause' : 'play'" :size="21" /></button><button class="icon-button skip-control" aria-label="前进 15 秒" title="前进 15 秒" @click="skip(15)"><AppIcon name="forward" :size="18" /></button></div>
+      <div class="progress"><span class="time">{{ fmt(player.currentTimeMs) }} / {{ fmt(player.durationMs) }}</span><input type="range" aria-label="播放进度" min="0" :max="player.durationMs || 1" step="1000" :value="player.currentTimeMs" :disabled="!player.durationMs" @input="seekInput" /></div>
     </div>
-    <div class="row">
-      <button @click="player.toggle()">{{ player.wantsToPlay ? "暂停" : "播放" }}</button>
-      <button @click="player.clear()">关闭</button>
+    <div class="player-options">
+      <button class="speed-button" aria-label="切换播放速度" @click="changeSpeed">{{ speed }}×</button><button class="icon-button volume-toggle" :aria-label="muted ? '取消静音' : '静音'" @click="toggleMuted"><AppIcon :name="muted || !volume ? 'muted' : 'volume'" :size="19" /></button><input class="volume-slider" type="range" aria-label="音量" min="0" max="1" step="0.05" :value="volume" @input="changeVolume" /><button class="icon-button player-close" aria-label="关闭播放器" @click="player.clear()"><AppIcon name="close" :size="18" /></button>
     </div>
+    <p v-if="player.error" class="playback-notice" role="alert">{{ player.error }}</p><p v-else-if="player.loading" class="playback-notice" role="status">音频加载中…</p>
   </footer>
 </template>
 
 <style scoped>
-.playerbar {
-  position: sticky;
-  bottom: 0;
-  z-index: 10;
-  display: grid;
-  grid-template-columns: minmax(160px, 240px) 1fr auto;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 16px;
-  background: #0f172a;
-  color: #f8fafc;
-  border-top: 1px solid #1e293b;
-}
-.info {
-  display: grid;
-  gap: 4px;
-}
-.time, .progress p {
-  font-size: 13px;
-  color: #e2e8f0;
-  margin: 0;
-}
-.progress input {
-  width: 100%;
-  padding: 0;
-}
-@media (max-width: 640px) {
-  .playerbar { grid-template-columns: 1fr auto; }
-  .progress { grid-row: 2; grid-column: 1 / -1; }
+.playerbar { position: fixed; inset: auto 0 0; z-index: 45; display: grid; grid-template-columns: minmax(220px, 1fr) minmax(300px, 1.2fr) minmax(190px, .7fr); gap: 4px 26px; align-items: center; min-height: 110px; padding: 10px 28px; border-top: 1px solid #3e4933; background: #141c12f7; backdrop-filter: blur(20px); }
+.player-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.player-cover { width: 46px; height: 46px; border-radius: 7px; object-fit: cover; flex-shrink: 0; }
+.cover-fallback { display: inline-flex; align-items: center; justify-content: center; background: #2e3c20; color: #d7eeb0; }
+.info { display: grid; gap: 4px; min-width: 0; }
+.track-title { font: 500 15px/1.4 var(--font-reading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 350px; }
+.player-byline { font-size: 12px; color: #bdc9ae; }
+.player-transport { min-width: 0; }
+.transport-buttons { display: flex; align-items: center; justify-content: center; gap: 13px; }
+.transport-buttons .icon-button { color: #c0d0ad; }
+.transport-buttons .player-toggle { background: #dceebc; color: #1c2b11; }
+.transport-buttons .player-toggle:hover { background: #e8f8cf; }
+.progress { display: flex; align-items: center; gap: 14px; }
+.time { font-size: 12px; font-variant-numeric: tabular-nums; color: #c3d0b2; white-space: nowrap; }
+input[type="range"] { appearance: none; background: transparent; padding: 0; border: 0; min-height: 44px; height: 44px; cursor: pointer; width: 100%; }
+input[type="range"]::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: #4d603c; }
+input[type="range"]::-webkit-slider-thumb { appearance: none; height: 9px; width: 9px; border-radius: 50%; background: #d6ee84; margin-top: -3px; }
+.player-options { display: flex; gap: 7px; align-items: center; justify-content: end; }
+.player-options .icon-button { color: #c0d0ac; }
+.speed-button { min-width: 44px; border: 0; background: transparent; padding: 0 5px; font-size: 12px; font-weight: 600; }
+.volume-slider { max-width: 75px; }
+.playback-notice { grid-column: 1 / -1; font-size: 13px; line-height: 1.7; color: #ead8ac; margin: 0; }
+@media (max-width: 1100px) { .playerbar { grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.2fr) auto; gap: 5px 15px; padding-inline: 20px; }.volume-slider, .volume-toggle { display: none; }.track-title { max-width: 260px; } }
+@media (max-width: 760px) {
+  .playerbar { grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; min-height: 124px; padding: 10px 16px 0; }
+  .player-identity { grid-row: 1; grid-column: 1; gap: 10px; min-height: 58px; padding-right: 48px; }
+  .player-cover { width: 41px; height: 41px; }
+  .track-title { font-size: 14px; max-width: 100%; }
+  .player-byline { font-size: 12px; }
+  .player-transport { display: contents; }
+  .transport-buttons { grid-row: 1; grid-column: 1 / -1; justify-content: end; padding-right: 44px; pointer-events: none; }
+  .transport-buttons .player-toggle { pointer-events: auto; }
+  .skip-control { display: none; }
+  .progress { grid-column: 1 / -1; grid-row: 2; gap: 12px; }
+  .time { font-size: 12px; }
+  .player-options { grid-row: 1; grid-column: 2; }
+  .speed-button, .volume-slider, .volume-toggle { display: none; }
+  .player-close { width: 44px; height: 44px; }
+  .playback-notice { grid-row: 3; padding-bottom: 9px; font-size: 12px; }
 }
 </style>

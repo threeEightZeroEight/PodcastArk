@@ -7,6 +7,9 @@ export interface NowPlaying {
   audioUrl: string;
   startMs: number;
   segmentId?: string;
+  podcastId?: string;
+  podcastTitle?: string;
+  coverUrl?: string;
 }
 
 export const usePlayerStore = defineStore("player", () => {

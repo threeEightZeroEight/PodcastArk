@@ -27,6 +27,8 @@ function play() {
     audioUrl: props.hit.audio_url,
     startMs: props.hit.start_ms,
     segmentId: props.hit.segment_id,
+    podcastId: props.hit.podcast_id,
+    podcastTitle: props.hit.podcast_title,
   });
 }
 </script>

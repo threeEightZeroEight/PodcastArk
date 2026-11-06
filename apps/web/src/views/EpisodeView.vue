@@ -60,6 +60,9 @@ function seek(ms: number) {
     episodeTitle: episode.value.title,
     audioUrl: episode.value.audio_url,
     startMs: ms,
+    podcastId: episode.value.podcast_id,
+    podcastTitle: episode.value.podcast_title || undefined,
+    coverUrl: episode.value.cover_url || undefined,
   });
 }
 

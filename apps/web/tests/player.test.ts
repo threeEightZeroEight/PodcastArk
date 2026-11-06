@@ -22,7 +22,8 @@ describe("global audio playback", () => {
   beforeEach(() => {
     controls = mockMedia();
     const pinia = createPinia();
-    wrapper = mount(PlayerBar, { global: { plugins: [pinia] } });
+    wrapper = mount(PlayerBar, { global: { plugins: [pinia],
+      stubs: { RouterLink: { props: ["to"], template: '<a :href="to"><slot /></a>' } } } });
     player = usePlayerStore(pinia);
     media = wrapper.get("audio").element;
   });
@@ -74,7 +75,7 @@ describe("global audio playback", () => {
     await nextTick();
     controls.ready(media);
     await flushPromises();
-    await wrapper.findAll("button")[0].trigger("click");
+    await wrapper.get('[aria-label="暂停播放"]').trigger("click");
     const plays = controls.play.mock.calls.length;
     await wrapper.get('input[aria-label="播放进度"]').setValue("120000");
     expect(media.currentTime).toBe(120);
@@ -94,7 +95,7 @@ describe("global audio playback", () => {
     controls.ready(media);
     await flushPromises();
     expect(media.currentTime).toBe(5);
-    await wrapper.findAll("button")[1].trigger("click");
+    await wrapper.get('[aria-label="关闭播放器"]').trigger("click");
     expect(media.hasAttribute("src")).toBe(false);
     expect(media.paused).toBe(true);
     expect(wrapper.find("footer").exists()).toBe(false);
@@ -109,7 +110,7 @@ describe("global audio playback", () => {
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toContain("请点击播放");
     expect(player.playing).toBe(false);
-    await wrapper.findAll("button")[0].trigger("click");
+    await wrapper.get('[aria-label="播放本集"]').trigger("click");
     await flushPromises();
     expect(player.playing).toBe(true);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
@@ -129,5 +130,44 @@ describe("global audio playback", () => {
     controls.ready(media);
     await flushPromises();
     expect(player.playing).toBe(true);
+  });
+
+  it("applies volume, mute and playback speed to the native audio element", async () => {
+    player.playSegment(track);
+    await nextTick();
+    controls.ready(media);
+    await flushPromises();
+    await wrapper.get('[aria-label="音量"]').setValue("0.4");
+    expect(media.volume).toBe(.4);
+    await wrapper.get('[aria-label="静音"]').trigger("click");
+    expect(media.muted).toBe(true);
+    await wrapper.get('[aria-label="切换播放速度"]').trigger("click");
+    expect(media.playbackRate).toBe(1.25);
+    expect(wrapper.get('[aria-label="切换播放速度"]').text()).toBe("1.25×");
+    player.playSegment({ ...track, episodeId: "other", audioUrl: "https://example.test/other.mp3" });
+    await nextTick();
+    controls.ready(media);
+    await flushPromises();
+    expect(media.volume).toBe(.4);
+    expect(media.playbackRate).toBe(1.25);
+    await wrapper.get('[aria-label="取消静音"]').trigger("click");
+    expect(media.muted).toBe(false);
+  });
+
+  it("bounds skip controls to the track without resuming paused playback", async () => {
+    player.playSegment(track);
+    await nextTick();
+    controls.ready(media);
+    await flushPromises();
+    await wrapper.get('[aria-label="暂停播放"]').trigger("click");
+    const plays = controls.play.mock.calls.length;
+    await wrapper.get('[aria-label="后退 15 秒"]').trigger("click");
+    await wrapper.get('[aria-label="后退 15 秒"]').trigger("click");
+    expect(media.currentTime).toBe(0);
+    await wrapper.get('[aria-label="播放进度"]').setValue("299000");
+    await wrapper.get('[aria-label="前进 15 秒"]').trigger("click");
+    expect(media.currentTime).toBe(300);
+    expect(controls.play).toHaveBeenCalledTimes(plays);
+    expect(player.playing).toBe(false);
   });
 });

@@ -31,7 +31,8 @@ function playFeatured() {
   if (!episode?.audio_url) return;
   if (player.current?.episodeId === episode.episode_id) player.toggle();
   else player.playSegment({ episodeId: episode.episode_id, episodeTitle: episode.title,
-    audioUrl: episode.audio_url, startMs: 0 });
+    audioUrl: episode.audio_url, startMs: 0, podcastId: episode.podcast_id,
+    podcastTitle: episode.podcast_title || undefined, coverUrl: episode.cover_url || undefined });
 }
 
 const data = ref<RecommendationResponse | null>(null);

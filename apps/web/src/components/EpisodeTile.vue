@@ -43,7 +43,8 @@ async function play() {
     const episode = await fetchEpisode(props.episodeId);
     if (!episode.audio_url) { error.value = "这集暂时没有可播放的音频。"; return; }
     player.playSegment({ episodeId: episode.episode_id, episodeTitle: episode.title,
-      audioUrl: episode.audio_url, startMs: props.startMs });
+      audioUrl: episode.audio_url, startMs: props.startMs, podcastId: episode.podcast_id,
+      podcastTitle: episode.podcast_title || undefined, coverUrl: episode.cover_url || undefined });
   } catch (cause) { error.value = errorMessage(cause); }
   finally { loading.value = false; }
 }
