@@ -1,0 +1,59 @@
+{
+  "date": "2026-11-06",
+  "results": [
+    {
+      "direction": 1,
+      "desktop": "1440x900",
+      "mobile": "375x812",
+      "single_audio": true,
+      "images_loaded": true,
+      "overflow": false,
+      "search_and_empty_state": true,
+      "result_tabs": true,
+      "timestamp_seek": "16:48",
+      "original_quote_dialog": true,
+      "interest_filter": true,
+      "saved_persistence": true,
+      "speed_and_skip": true,
+      "mobile_navigation": true,
+      "mobile_button_targets_minimum": 44,
+      "console_errors": []
+    },
+    {
+      "direction": 2,
+      "desktop": "1440x900",
+      "mobile": "375x812",
+      "single_audio": true,
+      "images_loaded": true,
+      "overflow": false,
+      "search_and_empty_state": true,
+      "result_tabs": true,
+      "timestamp_seek": "16:48",
+      "original_quote_dialog": true,
+      "interest_filter": true,
+      "saved_persistence": true,
+      "speed_and_skip": true,
+      "mobile_navigation": true,
+      "mobile_button_targets_minimum": 44,
+      "console_errors": []
+    },
+    {
+      "direction": 3,
+      "desktop": "1440x900",
+      "mobile": "375x812",
+      "single_audio": true,
+      "images_loaded": true,
+      "overflow": false,
+      "search_and_empty_state": true,
+      "result_tabs": true,
+      "timestamp_seek": "16:48",
+      "original_quote_dialog": true,
+      "interest_filter": true,
+      "saved_persistence": true,
+      "speed_and_skip": true,
+      "mobile_navigation": true,
+      "mobile_button_targets_minimum": 44,
+      "console_errors": []
+    }
+  ]
+}

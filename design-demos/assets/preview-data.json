@@ -1,0 +1,127 @@
+{
+  "episodes": [
+    {
+      "episode_id": "ep_cdbe01b23077a9eb5032bbb15e340",
+      "podcast_id": "realpython",
+      "title": "Demystifying Python Memory Management & Choosing a Project Layout",
+      "published_at": "2026-10-30T12:00:00",
+      "duration_sec": 2743,
+      "audio_url": "https://dts.podtrac.com/redirect.mp3/files.realpython.com/podcasts/RPP_E317_02_PyCoders.17e6b202c1cb.mp3",
+      "short_title": "Python 的内存，究竟去了哪里？",
+      "interest": "Python"
+    },
+    {
+      "episode_id": "ep_c99735eee369486f294e0022c7039",
+      "podcast_id": "realpython",
+      "title": "The Future of Python Security: Trends, Challenges, and Solutions",
+      "published_at": "2026-10-23T12:00:00",
+      "duration_sec": 4257,
+      "audio_url": "https://dts.podtrac.com/redirect.mp3/files.realpython.com/podcasts/RPP_E316_02_Seth_Larson.0322945fcfb1.mp3",
+      "short_title": "下一站，Python 安全",
+      "interest": "开发工具"
+    },
+    {
+      "episode_id": "ep_ba562b291eb8e31ed1960ddcf21ab",
+      "podcast_id": "realpython",
+      "title": "Python Pitfalls: Common Mistakes and How to Avoid Them",
+      "published_at": "2026-10-16T12:00:00",
+      "duration_sec": 2744,
+      "audio_url": "https://dts.podtrac.com/redirect.mp3/files.realpython.com/podcasts/RPP_E315_02_PyCoders.1d0ea08ec515.mp3",
+      "short_title": "那些容易踩中的 Python 陷阱",
+      "interest": "Python"
+    },
+    {
+      "episode_id": "ep_b33f2240bc0606f6a7e8ba54bc03a",
+      "podcast_id": "realpython",
+      "title": "Codemoo: Demonstrating How Coding Agents Work",
+      "published_at": "2026-10-09T12:00:00",
+      "duration_sec": 4044,
+      "audio_url": "https://dts.podtrac.com/redirect.mp3/files.realpython.com/podcasts/RPP_E314_02_GeirArne.6d0fc50172ef.mp3",
+      "short_title": "让代码智能体的工作过程变得可见",
+      "interest": "AI 应用"
+    },
+    {
+      "episode_id": "ep_69b81109f2956b179a4f7923e4994",
+      "podcast_id": "realpython",
+      "title": "Python 3.15: Exploring the New Features",
+      "published_at": "2026-10-02T12:00:00",
+      "duration_sec": 2669,
+      "audio_url": "https://dts.podtrac.com/redirect.mp3/files.realpython.com/podcasts/RPP_E313_03_Python3_15.d4b0b6ec2049.mp3",
+      "short_title": "一起探索 Python 3.15",
+      "interest": "Python"
+    },
+    {
+      "episode_id": "ep_5597db0710777b73a03f9de637997",
+      "podcast_id": "realpython",
+      "title": "Navigating AI in Open Source: Insights From Wagtail",
+      "published_at": "2026-09-25T12:00:00",
+      "duration_sec": 4066,
+      "audio_url": "https://dts.podtrac.com/redirect.mp3/files.realpython.com/podcasts/RPP_E312_02_Wagtail.f67106ff33dc.mp3",
+      "short_title": "当 AI 走进开源社区",
+      "interest": "AI 应用"
+    },
+    {
+      "episode_id": "ep_12d3266544e096849b02535968bd5",
+      "podcast_id": "realpython",
+      "title": "Exploring DuckDB & Comparing Python Expressions vs Statements",
+      "published_at": "2025-04-18T12:00:00",
+      "duration_sec": 3121,
+      "audio_url": "https://dts.podtrac.com/redirect.mp3/files.realpython.com/podcasts/RPP_E247_03_PyCoders.5c46f3adc890.mp3",
+      "short_title": "用 DuckDB 重新认识数据查询",
+      "interest": "数据科学"
+    },
+    {
+      "episode_id": "ep_633c8517d83e89a19b0477875c534",
+      "podcast_id": "realpython",
+      "title": "Benchmarking Python 3.14 & Enabling Asyncio to Scale",
+      "published_at": "2025-10-24T12:00:00",
+      "duration_sec": 2844,
+      "audio_url": "https://dts.podtrac.com/redirect.mp3/files.realpython.com/podcasts/RPP_E271_02_PyCoders.078f28cbd7a3.mp3",
+      "short_title": "Python 性能与异步的边界",
+      "interest": "开发工具"
+    }
+  ],
+  "quotes": [
+    {
+      "start_ms": 971040,
+      "end_ms": 979600,
+      "text": "One of the beauties of Python is you don't really have to spend a lot of time thinking about memory management when you get started.",
+      "segment_ids": [
+        "ep_cdbe01b23077a9eb5032bbb15e340_seg174",
+        "ep_cdbe01b23077a9eb5032bbb15e340_seg175"
+      ]
+    },
+    {
+      "start_ms": 1008880,
+      "end_ms": 1026160,
+      "text": "Cpython has two mechanisms for allocating memory. The first is PyMalloc, a custom-built memory allocation call that gets used for allocating small objects, where small is anything less than 512 bytes. The second mechanism is FullMalloc, which gets used for everything bigger.",
+      "segment_ids": [
+        "ep_cdbe01b23077a9eb5032bbb15e340_seg182",
+        "ep_cdbe01b23077a9eb5032bbb15e340_seg183",
+        "ep_cdbe01b23077a9eb5032bbb15e340_seg184"
+      ]
+    },
+    {
+      "start_ms": 1053280,
+      "end_ms": 1063200,
+      "text": "what PyMalloc does is it allocates something called an arena, and that's a bigger chunk of memory than it needs. And when you create a small object, you get a piece of that arena.",
+      "segment_ids": [
+        "ep_cdbe01b23077a9eb5032bbb15e340_seg190",
+        "ep_cdbe01b23077a9eb5032bbb15e340_seg191"
+      ]
+    }
+  ],
+  "featured": {
+    "episode_id": "ep_cdbe01b23077a9eb5032bbb15e340",
+    "podcast_id": "realpython",
+    "title": "Demystifying Python Memory Management & Choosing a Project Layout",
+    "description": null,
+    "audio_url": "https://dts.podtrac.com/redirect.mp3/files.realpython.com/podcasts/RPP_E317_02_PyCoders.17e6b202c1cb.mp3",
+    "duration_sec": 2743,
+    "published_at": "2026-10-30T12:00:00",
+    "status": "INDEXED",
+    "podcast_title": "The Real Python Podcast",
+    "cover_url": "https://files.realpython.com/media/real-python-logo-square.28474fda9228.png"
+  },
+  "sample_only": true
+}
