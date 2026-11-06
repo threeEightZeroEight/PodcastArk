@@ -24,6 +24,9 @@ they are missing, preventing accidental dynamic mapping creation.
 
 At-least-once delivery. Kafka auto-commit is disabled and a message offset
 is synchronously committed only after all Elasticsearch writes succeed.
+A stale EpisodeDiscovered event observed after an episode is already
+INDEXED is acknowledged without replacing the completed metadata document;
+this protects topic IDs across different Kafka topic delivery orders.
 Repeated deliveries overwrite document IDs without duplication. Kafka and
 Elasticsearch are not transactionally coupled; exactly-once delivery is
 NOT guaranteed. Malformed events or failed indexing stop processing and

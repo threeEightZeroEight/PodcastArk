@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from services.api.app.db.session import session_factory_from_env
-from services.api.app.models.episode import Episode
+from services.api.app.models.episode import Episode, EpisodeStatus
 from services.api.app.models.podcast import Podcast
 from services.worker.elasticsearch_index import ElasticsearchIndexClient
 from services.worker.events import (
@@ -90,7 +90,7 @@ class Indexer:
         if not self.index_client.has_index(SEGMENT_INDEX_ALIAS):
             raise SearchIndexError(f"missing prepared alias: {SEGMENT_INDEX_ALIAS}")
 
-    def _metadata(self, episode_id: str) -> IndexEpisodeMeta:
+    def _metadata(self, episode_id: str) -> tuple[IndexEpisodeMeta, EpisodeStatus]:
         with self.session_factory() as session:
             episode = session.get(Episode, episode_id)
             if episode is None:
@@ -107,13 +107,19 @@ class Indexer:
                 published_at=episode.published_at,
                 duration_sec=episode.duration_sec,
                 audio_url=episode.audio_url,
-            )
+            ), episode.status
 
     def handle(self, event_type: str, episode_id: str) -> int:
         """Return number of segment documents written; no SQL mutation."""
         self._ensure_indexes()
         if event_type == EVENT_EPISODE_DISCOVERED:
-            meta = self._metadata(episode_id)
+            meta, status = self._metadata(episode_id)
+            if status == EpisodeStatus.INDEXED:
+                # Kafka delivers separate topics without global ordering.
+                # An old discovery event must not overwrite full index topic_ids.
+                # INDEXED episodes are handled by the full IndexUpdated event
+                # and initial restore, not metadata-only discovery upserts.
+                return 0
             self.index_client.index_document(
                 EPISODE_INDEX_ALIAS, episode_id, build_episode_document(meta, [])
             )

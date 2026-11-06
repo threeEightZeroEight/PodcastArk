@@ -77,7 +77,7 @@ def _setup():
         ))
         db.add(Episode(
             id="ep1", podcast_id="pod", guid="g1", title="Episode",
-            status=EpisodeStatus.INDEXED, audio_url="https://example.org/e.mp3",
+            status=EpisodeStatus.DISCOVERED, audio_url="https://example.org/e.mp3",
         ))
     client = FakeSearchIndexClient()
     client.create_index(EPISODE_INDEX_ALIAS)
@@ -166,3 +166,22 @@ def test_parser_accepts_utf8_payload_and_does_not_need_audio_data():
     assert parse_index_event(
         json.dumps(event).encode("utf-8"), topic=CONSUMED_TOPICS[1]
     ) == (EVENT_INDEX_UPDATED, "ep1")
+
+
+def test_late_discovery_never_erases_full_episode_topic_ids():
+    sf, es = _setup()
+    _seed_segment(sf)
+    indexer = Indexer(sf, es)
+    with sf.begin() as session:
+        session.get(Episode, "ep1").status = EpisodeStatus.INDEXED
+    es.index_document(EPISODE_INDEX_ALIAS, "ep1", {
+        "episode_id": "ep1", "topic_ids": ["current-topic"],
+        "title": "Previously indexed",
+    })
+    kafka = _Consumer()
+    # Cross-topic out-of-order replay must preserve existing metadata.
+    assert consume_message(
+        _Msg(_event(EVENT_EPISODE_DISCOVERED)), indexer, kafka
+    ) == 0
+    assert es.documents(EPISODE_INDEX_ALIAS)["ep1"]["topic_ids"] == ["current-topic"]
+    assert len(kafka.acks) == 1
