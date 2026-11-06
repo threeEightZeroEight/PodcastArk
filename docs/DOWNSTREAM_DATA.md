@@ -19,6 +19,15 @@ python scripts/check_handover.py podcastark-handover --require-vectors
 
 ## 保持原始字节导入 MySQL
 
+使用独立下游 Compose 时，推荐在 MySQL 健康启动后直接执行：
+
+```powershell
+python scripts/restore_downstream.py --check-only
+python scripts/restore_downstream.py
+```
+
+工具先校验交接文件，再检查 `podcastark_downstream` 是否为空，最后按二进制文件描述符导入。只要已有任何表就拒绝执行，不提供覆盖开关。Docker 不在 PATH 时使用 `--docker` 指定可执行文件。导入中断留下的部分数据需要另行检查，不会自动清理。
+
 SQL 含原始二进制 BLOB，也含 `DROP TABLE`。选择新的、空的专用数据库，避免覆盖已有数据。不要使用 `Get-Content | mysql`，这会把二进制 dump 当文本转码。
 
 下面示例使用本机 MySQL 客户端。先通过 `mysql_config_editor` 配置本机连接（密码由客户端交互读取，不写入脚本），并创建独立数据库：
