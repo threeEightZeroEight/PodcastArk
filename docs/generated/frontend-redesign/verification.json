@@ -1,0 +1,89 @@
+{
+  "date": "2026-11-07",
+  "base_url": "http://127.0.0.1:5173",
+  "unit_tests_passed": 38,
+  "pages": [
+    {
+      "page": "home",
+      "path": "/home",
+      "desktop": "1440x900",
+      "mobile": "375x812",
+      "horizontal_overflow": false
+    },
+    {
+      "page": "search",
+      "path": "/search?q=memory&mode=keyword",
+      "desktop": "1440x900",
+      "mobile": "375x812",
+      "horizontal_overflow": false
+    },
+    {
+      "page": "catalog",
+      "path": "/episodes",
+      "desktop": "1440x900",
+      "mobile": "375x812",
+      "horizontal_overflow": false
+    },
+    {
+      "page": "episode",
+      "path": "/episode/ep_cdbe01b23077a9eb5032bbb15e340",
+      "desktop": "1440x900",
+      "mobile": "375x812",
+      "horizontal_overflow": false
+    },
+    {
+      "page": "explore",
+      "path": "/explore",
+      "desktop": "1440x900",
+      "mobile": "375x812",
+      "horizontal_overflow": false
+    },
+    {
+      "page": "discover",
+      "path": "/discover",
+      "desktop": "1440x900",
+      "mobile": "375x812",
+      "horizontal_overflow": false
+    },
+    {
+      "page": "playlist",
+      "path": "/playlist/new",
+      "desktop": "1440x900",
+      "mobile": "375x812",
+      "horizontal_overflow": false
+    },
+    {
+      "page": "admin",
+      "path": "/admin/dashboard",
+      "desktop": "1440x900",
+      "mobile": "375x812",
+      "horizontal_overflow": false,
+      "table_cells_black_and_unfilled": 275
+    }
+  ],
+  "fonts": [
+    {
+      "family": "Lora",
+      "status": "loaded",
+      "weight": "400 700"
+    }
+  ],
+  "console_errors": [],
+  "real_audio": {
+    "paused_seek_seconds": 65,
+    "speed": 1.25,
+    "volume": 0.4,
+    "single_audio_across_navigation": true
+  },
+  "keyboard_search_and_mobile_navigation": true,
+  "search_filters_retained_during_pagination": true,
+  "graph_node_inspection": true,
+  "unchanged_backend_containers": [
+    "podcastark-downstream-api-1",
+    "podcastark-downstream-indexer-1",
+    "podcastark-downstream-kafka-1",
+    "podcastark-downstream-mysql-1",
+    "podcastark-downstream-elasticsearch-1"
+  ],
+  "scope": "Live nginx/API reads and audio playback; feed adoption and playlist generation were not submitted."
+}

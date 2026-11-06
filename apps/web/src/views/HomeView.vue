@@ -117,7 +117,7 @@ onMounted(async () => {
       <div class="featured-copy">
         <p class="featured-kicker">本期精选 / {{ featured.podcast_title || featured.podcast_id }}</p>
         <h2>{{ featured.title }}</h2>
-        <p class="featured-description">{{ featured.description || '从一集节目开始，沿着时间戳找到每个观点的原文。' }}</p>
+        <p v-if="featured.description" class="featured-description">{{ featured.description }}</p>
         <div class="featured-meta"><span v-if="featured.published_at">{{ featured.published_at.slice(0, 10).replace(/-/g, '.') }}</span><span v-if="featured.duration_sec"><AppIcon name="clock" :size="14" />{{ Math.round(featured.duration_sec / 60) }} 分钟</span><span>附带原文</span></div>
         <div class="featured-actions"><button class="button primary" :disabled="!featured.audio_url" @click="playFeatured"><AppIcon :name="featuredPlaying ? 'pause' : 'play'" :size="19" />{{ featuredPlaying ? '暂停本集' : '播放本集' }}</button><RouterLink :to="`/episode/${featured.episode_id}`" class="button">阅读原文</RouterLink></div>
       </div>
@@ -157,9 +157,9 @@ onMounted(async () => {
 .home-intro p { color: var(--muted); font-size: 14px; margin: 0; }
 .home-intro time { color: #b4c2a1; font-size: 12px; white-space: nowrap; padding-bottom: 3px; }
 .featured-episode { display: grid; grid-template-columns: 1.06fr 1fr; overflow: hidden; border: 1px solid #475534; border-radius: 17px; background: #252e1e; min-width: 0; }
-.featured-copy { padding: 30px 0 30px 31px; z-index: 1; }
+.featured-copy { padding: 25px 0 25px 31px; z-index: 1; }
 .featured-kicker { color: #d5e9ae; font-size: 12px; margin-bottom: 15px; }
-.featured-copy h2 { font-size: clamp(27px, 2.5vw, 36px); line-height: 1.28; margin-bottom: 15px; font-weight: 400; letter-spacing: -.7px; }
+.featured-copy h2 { font-size: clamp(27px, 2.25vw, 32px); line-height: 1.25; margin-bottom: 15px; font-weight: 400; letter-spacing: -.6px; }
 .featured-description { font-size: 14px; color: #c0cdb0; max-width: 43ch; margin-bottom: 15px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .featured-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 15px; color: #c0cea9; font-size: 12px; }
 .featured-meta > span { display: flex; align-items: center; gap: 6px; }
@@ -172,12 +172,13 @@ onMounted(async () => {
 .sound-ring::after { inset: 24px; }
 .artwork-wordmark { font: 36px var(--font-reading); color: #d9ebac; }
 .featured-placeholder { min-height: 300px; display: grid; place-items: center; color: #c5d4b1; border: 1px solid var(--line); border-radius: 17px; background: #222b1b; }
-.interest-section { margin: 23px 0 24px; }
+.interest-section { margin: 23px 0 24px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 20px; }
 .interest-pills { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
 .interest-pills > span { color: var(--muted); font-size: 12px; margin-right: 6px; }
 .interest-pills button { background: transparent; border-radius: 25px; font-size: 13px; padding-inline: 17px; }
 .interest-pills button.selected { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 650; }
-.interest-editor { margin-top: 8px; }
+.interest-editor { margin-top: 0; }
+.interest-editor[open], .interest-section > .muted { grid-column: 1 / -1; }
 .interest-editor summary { min-height: 44px; cursor: pointer; display: inline-flex; align-items: center; gap: 9px; color: #bfcdac; font-size: 12px; list-style: none; }
 .interest-editor summary::-webkit-details-marker { display: none; }
 .interest-editor form { padding: 20px 22px; border: 1px solid var(--line); border-radius: 11px; margin-top: 5px; background: var(--surface); }
@@ -204,6 +205,7 @@ onMounted(async () => {
   .featured-artwork img { max-width: 360px; }
   .sound-ring { width: 230px; height: 230px; }
   .interest-pills { gap: 7px; }
+  .interest-section { grid-template-columns: 1fr; gap: 4px; }
   .interest-pills > span { width: 100%; margin-bottom: 5px; }
   .interest-pills button { font-size: 13px; padding-inline: 13px; }
   .interest-editor form { padding-inline: 16px; }

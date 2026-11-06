@@ -61,6 +61,7 @@ function render(data: GraphData) {
           "text-margin-y": 7,
           "text-wrap": "ellipsis",
           "text-max-width": "150px",
+          "min-zoomed-font-size": 12,
         },
       },
       { selector: 'node[type="TOPIC"]', style: { label: "data(label)", width: 29, height: 29 } },
@@ -68,6 +69,7 @@ function render(data: GraphData) {
       { selector: 'node[type="SEGMENT"]', style: { width: 12, height: 12 } },
       { selector: "node.hovered, node.inspected", style: { label: "data(label)", "border-width": 2, "border-color": "#f1f8da", "z-index": 10 } },
       { selector: "edge", style: { width: 1, "line-color": "#71875b", opacity: .48 } },
+      { selector: "edge.inspected", style: { width: 2, opacity: 1 } },
       { selector: ".dimmed", style: { opacity: .14 } },
     ],
     layout: { name: "concentric", animate: false, padding: 25, minNodeSpacing: 20,
@@ -86,7 +88,12 @@ function render(data: GraphData) {
   });
   cy.on("tap", "edge", (evt) => {
     const edge = data.edges.find((_item, index) => `e${index}` === evt.target.id());
-    if (edge) inspection.value = { kind: "edge", text: `${RELATION[edge.type]}${edge.weight == null ? "" : ` / 关联权重 ${edge.weight.toFixed(3)}`}` };
+    if (edge) {
+      inspection.value = { kind: "edge", text: `${RELATION[edge.type]}${edge.weight == null ? "" : ` / 关联权重 ${edge.weight.toFixed(3)}`}` };
+      cy?.elements().removeClass("dimmed inspected");
+      cy?.elements().not(evt.target.union(evt.target.connectedNodes())).addClass("dimmed");
+      evt.target.addClass("inspected");
+    }
   });
   cy.on("tap", evt => {
     if (evt.target === cy) { inspection.value = null; cy?.elements().removeClass("dimmed inspected"); }
@@ -96,7 +103,7 @@ function render(data: GraphData) {
 onMounted(() => {
   render(props.data);
   if (typeof ResizeObserver !== "undefined" && container.value) {
-    observer = new ResizeObserver(() => cy?.resize());
+    observer = new ResizeObserver(() => { cy?.resize(); cy?.fit(undefined, 25); });
     observer.observe(container.value);
   }
 });

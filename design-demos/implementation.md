@@ -13,3 +13,11 @@
 5. 知识探索、目录、清单与管理视图的统一主题。
 
 验证：TypeScript/Vite 构建、现有前端功能测试，以及真实 API 下的桌面/手机浏览器检查。图表适配深色主题，管理表格继续保持黑色文字、透明单元格与无底纹。
+
+## 完成状态
+
+已完成全部 8 个页面的正式落地，本机 Docker 前端已更新到 http://localhost:5173/home 。原型继续保留供对照。
+
+38 项前端测试、完整构建、Docker 构建及正式部署的桌面/手机检查通过。真实播放、65 秒暂停定位、音量与倍速、跨页单音频、搜索分页筛选、键盘导航、图谱点选均已验证。
+
+详细记录见 `docs/FRONTEND_DESIGN.md` 和 `docs/generated/frontend-redesign/verification.json`。

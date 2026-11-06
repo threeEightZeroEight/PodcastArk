@@ -84,7 +84,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", keydown));
           <AppIcon name="search" :size="19" />
           <input ref="searchInput" v-model="query" type="search" maxlength="500" aria-label="全局搜索内容" placeholder="搜索节目、主题或一句话" />
           <kbd aria-hidden="true">Ctrl K</kbd>
-          <button type="submit" class="sr-only">搜索</button>
+          <button type="submit" class="sr-only" tabindex="-1">搜索</button>
         </form>
         <div class="workspace-location"><span>{{ pageLabel }}</span><span class="guest-avatar" aria-label="访客空间">访</span></div>
       </header>

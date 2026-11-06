@@ -1,5 +1,7 @@
 # PodcastArk 三套前端预览
 
+2026-11-07：已按用户选择的“A 风格 + B 字体、英文偏 Claude 衬线气质”完成正式 Vue 前端，访问 http://localhost:5173/home 。本目录保留最初三套原型；正式落地记录见 `docs/FRONTEND_DESIGN.md`。
+
 双击 `index.html`，或启动仅服务此目录的预览：
 
 ```powershell

@@ -71,7 +71,7 @@ async function play() {
 
 <style scoped>
 .episode-tile { min-width: 0; }
-.tile-visual { position: relative; isolation: isolate; border-radius: 10px; background: var(--tile-bg); color: var(--tile-ink); overflow: hidden; aspect-ratio: 1.95; }
+.tile-visual { position: relative; isolation: isolate; border-radius: 10px; background: var(--tile-bg); color: var(--tile-ink); overflow: hidden; aspect-ratio: 2.35; }
 .tile-art { display: flex; flex-direction: column; justify-content: space-between; min-height: 100%; padding: 19px 18px 15px; color: inherit; }
 .tile-art:hover { color: inherit; }
 .tile-word { font: 500 clamp(27px, 2.6vw, 37px)/1.05 var(--font-reading); letter-spacing: -1.4px; z-index: 1; }
