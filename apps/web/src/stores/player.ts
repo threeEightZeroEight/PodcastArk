@@ -9,26 +9,71 @@ export interface NowPlaying {
   segmentId?: string;
 }
 
-/** 全局播放器状态：由 jump_url / 片段卡片驱动（seekTo + play）。 */
 export const usePlayerStore = defineStore("player", () => {
   const current = ref<NowPlaying | null>(null);
   const playing = ref(false);
+  const wantsToPlay = ref(false);
+  const loading = ref(false);
+  const currentTimeMs = ref(0);
+  const durationMs = ref(0);
+  const error = ref("");
 
   const hasTrack = computed(() => current.value !== null && !!current.value.audioUrl);
 
   function playSegment(payload: NowPlaying) {
-    current.value = payload;
-    playing.value = true;
+    if (!payload.audioUrl) {
+      error.value = "这集暂时没有可播放的音频。";
+      return;
+    }
+    const changed = current.value?.audioUrl !== payload.audioUrl
+      || current.value?.episodeId !== payload.episodeId;
+    current.value = { ...payload, startMs: validTime(payload.startMs) };
+    currentTimeMs.value = current.value.startMs;
+    if (changed) {
+      durationMs.value = 0;
+      playing.value = false;
+      loading.value = true;
+    }
+    error.value = "";
+    wantsToPlay.value = true;
+  }
+
+  function validTime(ms: number): number {
+    return Number.isFinite(ms) ? Math.max(0, ms) : 0;
+  }
+
+  function seekTo(ms: number) {
+    if (!current.value) return;
+    const startMs = validTime(ms);
+    current.value = { ...current.value, startMs };
+    currentTimeMs.value = startMs;
   }
 
   function toggle() {
-    if (hasTrack.value) playing.value = !playing.value;
+    if (!hasTrack.value) return;
+    error.value = "";
+    wantsToPlay.value = !wantsToPlay.value;
+  }
+
+  function reportError(message: string) {
+    error.value = message;
+    wantsToPlay.value = false;
+    playing.value = false;
+    loading.value = false;
   }
 
   function clear() {
     current.value = null;
     playing.value = false;
+    wantsToPlay.value = false;
+    loading.value = false;
+    currentTimeMs.value = 0;
+    durationMs.value = 0;
+    error.value = "";
   }
 
-  return { current, playing, hasTrack, playSegment, toggle, clear };
+  return {
+    current, playing, wantsToPlay, loading, currentTimeMs, durationMs, error,
+    hasTrack, playSegment, seekTo, toggle, reportError, clear,
+  };
 });
