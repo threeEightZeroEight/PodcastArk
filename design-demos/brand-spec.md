@@ -18,4 +18,8 @@
 
 Apple Podcasts 与 Readwise 仅出现在本地参考板，不在 PodcastArk 预览中使用其 Logo 或暗示集成。
 
-三套字体使用 Windows 实际可用字体：Segoe UI / Microsoft YaHei；编辑版标题辅以 Georgia / SimSun。无外部字体请求，离线也可展示。
+三套预览字体使用 Windows 实际可用字体：Segoe UI / Microsoft YaHei；编辑版标题辅以 Georgia / SimSun。无外部字体请求，离线也可展示。
+
+2026-11-07 已选方向落地：正式前端自托管 Lora Latin variable WOFF2（400–700），附 SIL OFL 1.1 许可证，来源见 `apps/web/public/fonts/README.md`。Lora 用于英文标题与阅读，中文标题使用宋体回退，UI 使用 Segoe UI / Microsoft YaHei。
+
+实际核对 Claude 官方 `https://claude.com/` 的计算样式：标题为 `anthropicSerif`、400/500 字重，界面正文为 `anthropicSans`。这里只借其阅读字体关系，没有复制其字库或品牌资产。
