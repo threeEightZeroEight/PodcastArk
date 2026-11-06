@@ -10,6 +10,7 @@ import type { GraphData, OpinionResponse, TrendResponse, TopicRef } from "../api
 
 const topicId = ref("");
 const topics = ref<TopicRef[]>([]);
+const catalogLoading = ref(true);
 const proposition = ref("");
 const opinionLoading = ref(false);
 const opinionError = ref("");
@@ -65,6 +66,7 @@ onMounted(async () => {
     topics.value = result.items;
     if (!route.query.topic && topics.value.length) selectTopic(topics.value[0].id);
   } catch (cause) { error.value = errorMessage(cause); }
+  finally { catalogLoading.value = false; }
 });
 
 async function compare() {
@@ -105,7 +107,8 @@ async function compare() {
     </div>
     <p v-if="error" class="skip" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">主题加载中…</p>
-    <p v-if="!topics.length && !error" class="muted">暂无已发布主题，请先导入主题发布结果。</p>
+    <p v-if="catalogLoading" role="status">正在加载主题目录…</p>
+    <p v-else-if="!topics.length && !error" class="muted">暂无已发布主题，请先导入主题发布结果。</p>
     <KnowledgeGraph v-if="graph" :data="graph" @select-topic="selectTopic" @open-source="(path) => router.push(path)" />
     <TrendChart v-if="trend" :data="trend" />
     <p v-if="trend" class="muted">趋势按当前主题关联的节目发布日期统计。</p>
