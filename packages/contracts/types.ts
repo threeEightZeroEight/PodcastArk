@@ -69,6 +69,8 @@ export interface SearchResponse {
   mode: SearchMode;
   took_ms: number;
   total: number;
+  total_is_exact: boolean;
+  result_window: number | null;
   page: number;
   page_size: number;
   has_next: boolean;

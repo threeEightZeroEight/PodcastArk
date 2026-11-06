@@ -21,6 +21,7 @@ def test_build_params_multi_match_and_paging():
     assert params["size"] == 20
     assert params["from_"] == 40
     assert params["track_total_hits"] is True
+    assert params["sort"] == [{"_score": "desc"}, {"segment_id": "asc"}]
     assert "filter" not in params["query"]["bool"]
     assert params["highlight"]["fields"]["text"]["number_of_fragments"] == 1
 
@@ -110,6 +111,7 @@ def test_build_knn_params_field_and_filter():
     assert knn["k"] == 5 and knn["num_candidates"] >= 100
     assert {"term": {"podcast_id": "pod1"}} in knn["filter"]
     assert params["size"] == 5
+    assert params["sort"] == [{"_score": "desc"}, {"segment_id": "asc"}]
 
 
 def test_parse_semantic_scores_vector():
@@ -144,6 +146,11 @@ def test_rrf_fuse_merges_and_ranks():
     b = next(i for i in fused if i["segment_id"] == "b")
     assert b["scores"]["bm25"] == 2.0 and b["scores"]["vector"] == 0.9
     assert b["scores"]["rrf"] > 0 and b["reason"] == HYBRID_REASON
+
+
+def test_rrf_ties_use_segment_id_instead_of_retriever_insertion_order():
+    fused = rrf_fuse([_item("b", bm25=2.0)], [_item("a", vector=0.9)])
+    assert [item["segment_id"] for item in fused] == ["a", "b"]
 
 def test_primary_score_prefers_rrf_then_vector_then_bm25():
     assert primary_score({"scores": {"bm25": 3.0}}) == 3.0

@@ -194,6 +194,8 @@ class SearchResponse(BaseModel):
     mode: SearchMode
     took_ms: int = Field(ge=0)
     total: int = Field(ge=0)
+    total_is_exact: bool
+    result_window: Optional[int] = Field(default=None, ge=1)
     page: int = Field(ge=1)
     page_size: int = Field(ge=1)
     has_next: bool

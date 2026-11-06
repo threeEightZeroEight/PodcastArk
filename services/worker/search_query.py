@@ -24,6 +24,7 @@ SEMANTIC_REASON = "BGE-M3 语义召回（cosine）"
 HYBRID_REASON = "BM25 + BGE-M3 语义 RRF 融合"
 
 RRF_K = 60
+SEARCH_CANDIDATE_LIMIT = 200
 
 _PRE_TAG = "<em>"
 _POST_TAG = "</em>"
@@ -97,6 +98,8 @@ def build_segment_search_params(
         "from_": max(0, (page - 1) * size),
         "size": size,
         "track_total_hits": True,
+        "sort": [{"_score": "desc"}, {"segment_id": "asc"}],
+        "_source": {"excludes": [SEMANTIC_VECTOR_FIELD]},
     }
     if highlight:
         params["highlight"] = _highlight_block()
@@ -115,7 +118,7 @@ def build_knn_search_params(
 ) -> Dict:
     """semantic 检索参数（ES 顶层 `knn`，`text_vector` cosine）。
 
-    ES 的 `knn` 不支持 `from_` 深度分页，调用方需取足 `size` 后在应用侧分页。
+    分页调用方固定 `size` 候选窗口，再在应用侧切片，避免页码改变候选集。
     """
     filters = _build_filters(
         podcast_id=podcast_id, topic_ids=topic_ids, date_from=date_from, date_to=date_to
@@ -128,7 +131,12 @@ def build_knn_search_params(
     }
     if filters:
         knn["filter"] = filters
-    return {"knn": knn, "size": max(1, size)}
+    return {
+        "knn": knn,
+        "size": max(1, size),
+        "sort": [{"_score": "desc"}, {"segment_id": "asc"}],
+        "_source": {"excludes": [SEMANTIC_VECTOR_FIELD]},
+    }
 
 
 def _total_from(hits_block: Dict) -> int:
@@ -237,7 +245,7 @@ def rrf_fuse(
             base["highlight"] = kw_item["highlight"]
         base.pop("raw_score", None)
         results.append(base)
-    results.sort(key=lambda item: item["scores"]["rrf"], reverse=True)
+    results.sort(key=lambda item: (-item["scores"]["rrf"], item["segment_id"]))
     return results
 
 def primary_score(item: Dict) -> Optional[float]:

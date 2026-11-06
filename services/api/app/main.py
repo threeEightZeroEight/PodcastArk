@@ -37,6 +37,7 @@ from services.worker.analyzers import AnalyzerError
 from services.worker.llm_provider import LLMError, provider_from_env
 from services.worker.search_index import SEGMENT_INDEX_ALIAS, SearchIndexError
 from services.worker.search_query import (
+    SEARCH_CANDIDATE_LIMIT,
     build_knn_search_params,
     build_segment_search_params,
     group_by_episode,
@@ -209,6 +210,8 @@ def search(
     """片段检索：keyword（BM25）/ semantic（BGE-M3+knn）/ hybrid（RRF 融合）。
 
     `group_by=episode` 时额外返回按节目聚合的 `groups`（保留每组最相关片段、跳转时间与分数）。
+    semantic/hybrid 在固定候选窗口内分页；`total` 为窗口内可浏览数量，
+    `total_is_exact=false` 表明它不是全库匹配总数。索引更新期间不保证快照一致性。
     """
     query = (q or "").strip()
     if not query:
@@ -216,11 +219,17 @@ def search(
     effective = mode or "keyword"
     size = max(1, min(top_k, 100))
     page = max(1, page)
+    offset = (page - 1) * size
+    result_window = None if effective == "keyword" else SEARCH_CANDIDATE_LIMIT
+    if result_window is not None and offset >= result_window:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{effective} 最多浏览前 {result_window} 条候选，请缩小检索范围",
+        )
     client = _open_search_client()
     filters = dict(
         podcast_id=podcast_id, topic_ids=topic_ids, date_from=date_from, date_to=date_to
     )
-    candidate = size * page
     try:
         if effective == "keyword":
             resp = client.search(
@@ -237,31 +246,32 @@ def search(
                 parsed = parse_search_response(
                     client.search(
                         SEGMENT_INDEX_ALIAS,
-                        build_knn_search_params(vector, size=candidate, **filters),
+                        build_knn_search_params(vector, size=SEARCH_CANDIDATE_LIMIT, **filters),
                     ),
                     mode="semantic",
                 )
-                total = parsed["total"]
-                items = parsed["items"][(page - 1) * size : page * size]
+                candidates = parsed["items"][:SEARCH_CANDIDATE_LIMIT]
+                total = len(candidates)
+                items = candidates[offset : offset + size]
                 took = parsed["took_ms"]
             else:  # hybrid：keyword 与 semantic 各取候选，应用侧 RRF 融合
                 kw = parse_search_response(
                     client.search(
                         SEGMENT_INDEX_ALIAS,
-                        build_segment_search_params(query, size=candidate, page=1, **filters),
+                        build_segment_search_params(query, size=SEARCH_CANDIDATE_LIMIT, page=1, **filters),
                     ),
                     mode="keyword",
                 )
                 sm = parse_search_response(
                     client.search(
                         SEGMENT_INDEX_ALIAS,
-                        build_knn_search_params(vector, size=candidate, **filters),
+                        build_knn_search_params(vector, size=SEARCH_CANDIDATE_LIMIT, **filters),
                     ),
                     mode="semantic",
                 )
-                fused = rrf_fuse(kw["items"], sm["items"])
+                fused = rrf_fuse(kw["items"], sm["items"])[:SEARCH_CANDIDATE_LIMIT]
                 total = len(fused)
-                items = fused[(page - 1) * size : page * size]
+                items = fused[offset : offset + size]
                 took = kw["took_ms"] + sm["took_ms"]
     except SearchIndexError as exc:
         raise HTTPException(status_code=503, detail=f"检索后端不可用：{exc}") from exc
@@ -272,6 +282,8 @@ def search(
         "mode": effective,
         "took_ms": took,
         "total": total,
+        "total_is_exact": effective == "keyword",
+        "result_window": result_window,
         "page": page,
         "page_size": size,
         "has_next": page * size < total,

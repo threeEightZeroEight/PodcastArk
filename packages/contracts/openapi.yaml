@@ -366,12 +366,19 @@ components:
 
     SearchResponse:
       type: object
-      required: [query, mode, took_ms, total, page, page_size, has_next, items]
+      required: [query, mode, took_ms, total, total_is_exact, result_window, page, page_size, has_next, items]
       properties:
         query: { type: string }
         mode: { $ref: "#/components/schemas/SearchMode" }
         took_ms: { type: integer }
         total: { type: integer }
+        total_is_exact:
+          type: boolean
+          description: "keyword 为精确命中数；semantic/hybrid 仅报告固定候选窗口内可浏览数量。"
+        result_window:
+          type: integer
+          nullable: true
+          description: "semantic/hybrid 最多浏览 200 条；keyword 为 null。索引更新期间不保证快照一致性。"
         page: { type: integer }
         page_size: { type: integer }
         has_next: { type: boolean }
