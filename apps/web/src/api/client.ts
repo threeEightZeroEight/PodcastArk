@@ -1,4 +1,5 @@
 import axios from "axios";
+import type { EpisodeMetadataSearchResponse } from "../../../../packages/contracts/types";
 import type {
   AdminStats,
   CatalogResponse,
@@ -41,12 +42,20 @@ export async function search(params: {
   topic_ids?: string[];
   group_by?: "none" | "episode";
   page?: number;
+  date_from?: string;
+  date_to?: string;
 }): Promise<SearchResponse> {
   const { data } = await http.get("/search", {
     params,
     paramsSerializer: { indexes: null },
   });
   return data;
+}
+
+export async function searchEpisodes(params: {
+  q: string; page?: number; page_size?: number; podcast_id?: string; date_from?: string; date_to?: string;
+}): Promise<EpisodeMetadataSearchResponse> {
+  return (await http.get("/search/episodes", { params })).data;
 }
 
 export async function fetchEpisode(episodeId: string): Promise<Episode> {

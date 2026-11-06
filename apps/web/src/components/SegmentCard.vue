@@ -1,10 +1,19 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import type { SearchHit } from "../api/types";
 import { usePlayerStore } from "../stores/player";
 
 const props = defineProps<{ hit: SearchHit }>();
 const emit = defineEmits<{ (e: "open-episode", episodeId: string): void }>();
 const player = usePlayerStore();
+const highlighted = computed(() => {
+  let emphasis = false;
+  return (props.hit.highlight || props.hit.text).split(/(<\/?em>)/gi).flatMap((text) => {
+    if (/^<em>$/i.test(text)) { emphasis = true; return []; }
+    if (/^<\/em>$/i.test(text)) { emphasis = false; return []; }
+    return [{ text, emphasis }];
+  });
+});
 
 function fmt(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -28,11 +37,15 @@ function play() {
       <button class="link" @click="emit('open-episode', hit.episode_id)">{{ hit.episode_title }}</button>
       <span class="muted">{{ fmt(hit.start_ms) }}–{{ fmt(hit.end_ms) }} · {{ hit.reason }}</span>
     </div>
-    <p style="margin: 6px 0" v-html="hit.highlight || hit.text"></p>
+    <p style="margin: 6px 0">
+      <template v-for="(part, index) in highlighted" :key="index">
+        <em v-if="part.emphasis">{{ part.text }}</em><span v-else>{{ part.text }}</span>
+      </template>
+    </p>
     <div class="row">
       <span v-for="t in hit.topics || []" :key="t.id" class="tag">{{ t.name }}</span>
       <button @click="play">播放片段</button>
-      <a :href="hit.jump_url" class="muted">跳转 {{ hit.jump_url }}</a>
+      <RouterLink :to="hit.jump_url" class="muted">定位到 {{ fmt(hit.start_ms) }}</RouterLink>
     </div>
   </div>
 </template>
