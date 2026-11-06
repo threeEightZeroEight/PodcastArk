@@ -159,6 +159,7 @@ export interface GraphNode {
   label: string;
   type: "TOPIC" | "PODCAST" | "EPISODE" | "SEGMENT" | "CLAIM";
   score?: number | null;
+  jump_url?: string;
 }
 
 export interface GraphEdge {
@@ -209,6 +210,9 @@ export interface OpinionResponse {
   topic_name: string;
   insufficient_evidence: boolean;
   insufficient_evidence_reason?: string | null;
+  insufficient_evidence_detail?: string | null;
+  proposition?: string;
+  candidate_evidence?: (Omit<Claim, "stance"> & { episode_id: string; podcast_id: string })[];
   stances: StanceGroup[];
 }
 

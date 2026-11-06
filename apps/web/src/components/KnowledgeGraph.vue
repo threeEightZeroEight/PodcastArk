@@ -4,7 +4,8 @@ import cytoscape, { type Core } from "cytoscape";
 import type { GraphData } from "../api/types";
 
 const props = defineProps<{ data: GraphData }>();
-const emit = defineEmits<{ (e: "select-topic", topicId: string): void }>();
+const emit = defineEmits<{ (e: "select-topic", topicId: string): void; (e: "open-source", path: string): void }>();
+const selected = ref("");
 const container = ref<HTMLDivElement | null>(null);
 let cy: Core | null = null;
 
@@ -23,10 +24,10 @@ function render(data: GraphData) {
     container: container.value,
     elements: [
       ...data.nodes.map((n) => ({
-        data: { id: n.id, label: n.label, color: COLOR[n.type] || "#64748b", type: n.type },
+        data: { id: n.id, label: n.label, color: COLOR[n.type] || "#64748b", type: n.type, jump_url: n.jump_url },
       })),
       ...data.edges.map((e, i) => ({
-        data: { id: `e${i}`, source: e.source, target: e.target },
+        data: { id: `e${i}`, source: e.source, target: e.target, type: e.type, weight: e.weight },
       })),
     ],
     style: [
@@ -47,9 +48,14 @@ function render(data: GraphData) {
     ],
     layout: { name: "cose", animate: false },
   });
-  cy.on("tap", "node", (evt: any) => {
+  cy.on("tap", "node", (evt) => {
     const d = evt.target.data();
     if (d.type === "TOPIC") emit("select-topic", d.id);
+    else if (d.jump_url) emit("open-source", d.jump_url);
+  });
+  cy.on("tap", "edge", (evt) => {
+    const data = evt.target.data();
+    selected.value = `${data.type}${data.weight == null ? "" : ` · 关联权重 ${Number(data.weight).toFixed(3)}`}`;
   });
 }
 
@@ -62,8 +68,9 @@ onBeforeUnmount(() => cy?.destroy());
   <div class="card">
     <div ref="container" class="graph"></div>
     <p class="muted">
-      {{ data.nodes.length }} 节点 / {{ data.edges.length }} 边（点击主题节点可切换）
+      {{ data.nodes.length }} 节点 / {{ data.edges.length }} 边（点击主题切换，点击单集或片段回听，点击连线查看关系）
     </p>
+    <p v-if="selected" class="muted" role="status">{{ selected }}</p>
   </div>
 </template>
 

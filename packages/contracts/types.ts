@@ -236,6 +236,7 @@ export interface GraphNode {
   label: string;
   type: GraphNodeType;
   score?: number | null;
+  jump_url?: string;
 }
 
 export interface GraphEdge {

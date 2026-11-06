@@ -368,6 +368,7 @@ class GraphNode(BaseModel):
     label: str
     type: GraphNodeType
     score: Optional[float] = None
+    jump_url: Optional[str] = None
 
 
 class GraphEdge(BaseModel):

@@ -122,8 +122,8 @@ export async function fetchTopicTrend(
   return data;
 }
 
-export async function fetchTopicOpinions(topicId: string): Promise<OpinionResponse> {
-  const { data } = await http.get(`/topics/${encodeURIComponent(topicId)}/opinions`);
+export async function fetchTopicOpinions(topicId: string, proposition: string): Promise<OpinionResponse> {
+  const { data } = await http.get(`/topics/${encodeURIComponent(topicId)}/opinions`, { params: { proposition } });
   return data;
 }
 

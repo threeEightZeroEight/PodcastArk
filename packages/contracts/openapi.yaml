@@ -696,6 +696,7 @@ components:
         label: { type: string }
         type: { $ref: "#/components/schemas/GraphNodeType" }
         score: { type: number, nullable: true }
+        jump_url: { type: string, description: "单集/片段节点可回听的来源链接" }
 
     GraphEdge:
       type: object

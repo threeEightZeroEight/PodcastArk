@@ -1,12 +1,24 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import KnowledgeGraph from "../components/KnowledgeGraph.vue";
 import TrendChart from "../components/TrendChart.vue";
 import OpinionCompare from "../components/OpinionCompare.vue";
-import { fetchTopicGraph, fetchTopicOpinions, fetchTopicTrend } from "../api/client";
-import type { GraphData, OpinionResponse, TrendResponse } from "../api/types";
+import { fetchTopics, fetchTopicGraph, fetchTopicOpinions, fetchTopicTrend } from "../api/client";
+import { errorMessage } from "../api/errors";
+import type { GraphData, OpinionResponse, TrendResponse, TopicRef } from "../api/types";
 
 const topicId = ref("");
+const topics = ref<TopicRef[]>([]);
+const proposition = ref("");
+const opinionLoading = ref(false);
+const opinionError = ref("");
+const loading = ref(false);
+const router = useRouter();
+const route = useRoute();
+let topicRequest = 0;
+let opinionRequest = 0;
+let trendRequest = 0;
 const range = ref<"week" | "month" | "year">("month");
 const graph = ref<GraphData | null>(null);
 const trend = ref<TrendResponse | null>(null);
@@ -15,18 +27,64 @@ const error = ref("");
 
 async function load(id: string) {
   if (!id) return;
+  const current = ++topicRequest;
+  opinionRequest++;
+  trendRequest++;
+  topicId.value = id;
   error.value = "";
-  try {
-    graph.value = await fetchTopicGraph(id, 2);
-    trend.value = await fetchTopicTrend(id, range.value);
-    opinions.value = await fetchTopicOpinions(id);
-  } catch (exc: any) {
-    error.value = exc?.response?.data?.detail || String(exc?.message || exc);
-  }
+  graph.value = null;
+  trend.value = null;
+  opinions.value = null;
+  opinionError.value = "";
+  opinionLoading.value = false;
+  loading.value = true;
+  const selectedRange = range.value;
+  const results = await Promise.allSettled([fetchTopicGraph(id, 2), fetchTopicTrend(id, selectedRange)]);
+  if (current !== topicRequest) return;
+  if (results[0].status === "fulfilled") graph.value = results[0].value;
+  if (results[1].status === "fulfilled" && range.value === selectedRange) trend.value = results[1].value;
+  if (results.some((item) => item.status === "rejected")) error.value = "部分主题数据加载失败，可重新选择主题重试。";
+  loading.value = false;
 }
 
 async function reloadTrend() {
-  if (topicId.value) trend.value = await fetchTopicTrend(topicId.value, range.value);
+  if (!topicId.value) return;
+  const current = ++trendRequest;
+  const id = topicId.value;
+  try {
+    const result = await fetchTopicTrend(id, range.value);
+    if (id === topicId.value && current === trendRequest) trend.value = result;
+  } catch (cause) { if (id === topicId.value && current === trendRequest) error.value = errorMessage(cause); }
+}
+
+function selectTopic(id: string) { void router.push({ path: "/explore", query: { topic: id } }); }
+watch(() => route.query.topic, (id) => { if (typeof id === "string") void load(id); }, { immediate: true });
+onMounted(async () => {
+  try {
+    const result = await fetchTopics();
+    topics.value = result.items;
+    if (!route.query.topic && topics.value.length) selectTopic(topics.value[0].id);
+  } catch (cause) { error.value = errorMessage(cause); }
+});
+
+async function compare() {
+  const text = proposition.value.trim();
+  if (!topicId.value || text.length < 5 || text.length > 300) {
+    opinionError.value = "请选择主题，并输入 5–300 字的明确命题。";
+    return;
+  }
+  const current = ++opinionRequest;
+  opinions.value = null;
+  opinionError.value = "";
+  opinionLoading.value = true;
+  try {
+    const result = await fetchTopicOpinions(topicId.value, text);
+    if (current === opinionRequest) opinions.value = result;
+  } catch (cause) {
+    if (current === opinionRequest) opinionError.value = errorMessage(cause);
+  } finally {
+    if (current === opinionRequest) opinionLoading.value = false;
+  }
 }
 </script>
 
@@ -34,17 +92,33 @@ async function reloadTrend() {
   <div>
     <h2>知识探索</h2>
     <div class="card row">
-      <input v-model="topicId" placeholder="输入 topic_id（如 2d49c22ae1f0e22a）" style="flex: 1" />
-      <select v-model="range" @change="reloadTrend">
+      <label>主题 <select :value="topicId" aria-label="选择主题" @change="selectTopic(($event.target as HTMLSelectElement).value)">
+        <option value="" disabled>选择一个已发布主题</option>
+        <option v-for="topic in topics" :key="topic.id" :value="topic.id">{{ topic.name }}</option>
+      </select></label>
+      <select v-model="range" aria-label="趋势周期" @change="reloadTrend">
         <option value="month">月</option>
         <option value="week">周</option>
         <option value="year">年</option>
       </select>
-      <button class="primary" @click="load(topicId.trim())">加载</button>
+      <button :disabled="!topicId || loading" @click="load(topicId)">刷新主题</button>
     </div>
-    <p v-if="error" class="skip">{{ error }}</p>
-    <KnowledgeGraph v-if="graph" :data="graph" @select-topic="(id) => { topicId = id; load(id); }" />
+    <p v-if="error" class="skip" role="alert">{{ error }}</p>
+    <p v-if="loading" role="status">主题加载中…</p>
+    <p v-if="!topics.length && !error" class="muted">暂无已发布主题，请先导入主题发布结果。</p>
+    <KnowledgeGraph v-if="graph" :data="graph" @select-topic="selectTopic" @open-source="(path) => router.push(path)" />
     <TrendChart v-if="trend" :data="trend" />
+    <p v-if="trend" class="muted">趋势按当前主题关联的节目发布日期统计。</p>
+    <form class="card" @submit.prevent="compare">
+      <label for="proposition">围绕明确命题比较观点</label>
+      <p class="muted">每条观点必须有原文来源；单一播客或证据不足时不强行划分正反方。</p>
+      <div class="row">
+        <input id="proposition" v-model="proposition" maxlength="300" placeholder="例如：类型提示可以提高 Python 项目的可维护性" style="flex: 1" />
+        <button class="primary" :disabled="!topicId || opinionLoading">检索原文证据</button>
+      </div>
+    </form>
+    <p v-if="opinionLoading" role="status">正在检索并核验引用…</p>
+    <p v-if="opinionError" class="skip" role="alert">{{ opinionError }}</p>
     <OpinionCompare v-if="opinions" :data="opinions" />
   </div>
 </template>

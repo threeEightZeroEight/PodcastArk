@@ -828,7 +828,7 @@ def topic_graph(topic_id: str, depth: int = 2) -> Dict:
             ).scalar()
             seg_rows = session.execute(
                 text(
-                    "SELECT st.segment_id, st.score, s.episode_id, s.text "
+                    "SELECT st.segment_id, st.score, s.episode_id, s.text, s.start_ms "
                     "FROM segment_topics st JOIN segments s ON s.id = st.segment_id "
                     "WHERE st.topic_id = :t AND st.release_id = :rel "
                     "ORDER BY st.score DESC LIMIT :limit"
@@ -869,13 +869,14 @@ def topic_graph(topic_id: str, depth: int = 2) -> Dict:
                 "label": (row.text or "")[:80],
                 "type": "SEGMENT",
                 "score": score,
+                "jump_url": jump_url(row.episode_id, row.start_ms),
             }
         )
         edges.append(
             {"source": topic.id, "target": row.segment_id, "type": "MENTIONS", "weight": score}
         )
     for row in ep_rows:
-        nodes.append({"id": row.id, "label": row.title, "type": "EPISODE", "score": None})
+        nodes.append({"id": row.id, "label": row.title, "type": "EPISODE", "score": None, "jump_url": f"/episode/{row.id}"})
     seen_episode_edges = set()
     for row in seg_rows:
         if row.episode_id and row.segment_id not in seen_episode_edges:
