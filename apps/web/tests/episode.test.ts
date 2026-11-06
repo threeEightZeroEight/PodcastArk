@@ -70,7 +70,7 @@ describe("timestamp links and transcript playback", () => {
     await flushPromises();
     await router.push("/episode/b?t=15");
     await flushPromises();
-    expect(wrapper!.get("h2").text()).toBe("单集 b");
+    expect(wrapper!.get("h1").text()).toBe("单集 b");
     expect(fetchTranscript).toHaveBeenLastCalledWith("b", { around_ms: 15000 });
     expect(audio.src).toBe("https://example.test/b.mp3");
     controls.ready(audio);
@@ -86,7 +86,7 @@ describe("timestamp links and transcript playback", () => {
     await flushPromises();
     resolveOld(episode("a"));
     await flushPromises();
-    expect(wrapper!.get("h2").text()).toBe("单集 b");
+    expect(wrapper!.get("h1").text()).toBe("单集 b");
     expect(audio.src).toBe("https://example.test/b.mp3");
   });
 

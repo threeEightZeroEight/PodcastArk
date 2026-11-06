@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import SearchBar from "../components/SearchBar.vue";
 import SegmentCard from "../components/SegmentCard.vue";
+import AppIcon from "../components/AppIcon.vue";
 import { fetchPodcasts, fetchTopics, search, searchEpisodes } from "../api/client";
 import { errorMessage } from "../api/errors";
 import type { SearchResponse, TopicRef, EpisodeMetadataSearchResponse } from "../api/types";
@@ -48,7 +49,8 @@ function navigate(page = 1, query = q.value, nextMode = mode.value) {
 watch(() => route.query, async (query) => {
   const current = ++request;
   q.value = text(query.q);
-  mode.value = ["keyword", "semantic"].includes(text(query.mode)) ? text(query.mode) as "keyword" | "semantic" : "hybrid";
+  const queryMode = text(query.mode);
+  mode.value = queryMode === "keyword" || queryMode === "semantic" ? queryMode : "hybrid";
   scope.value = query.scope === "metadata" ? "metadata" : "segments";
   podcast.value = text(query.podcast);
   topic.value = text(query.topic);
@@ -93,10 +95,11 @@ function openEpisode(episodeId: string) {
 </script>
 
 <template>
-  <div>
-    <h2>搜索</h2>
+  <div class="search-view">
+    <header class="page-heading"><div><h1>搜索声音里的答案。</h1><p>找一集节目，也找一句值得回听的话。</p></div><AppIcon name="search" :size="30" /></header>
     <SearchBar :query="q" :mode="mode" :metadata="scope === 'metadata'" @search="({ q, mode }) => navigate(1, q, mode)" />
-    <form class="card row" aria-label="搜索筛选" @submit.prevent="navigate()">
+    <details class="filter-panel"><summary><AppIcon name="filter" :size="17" />筛选条件<span>{{ scope === 'metadata' ? '标题与简介' : '声音片段' }}{{ podcast ? ' / 已选播客' : '' }}{{ dateFrom || dateTo ? ' / 日期范围' : '' }}</span></summary>
+    <form class="search-filters" aria-label="搜索筛选" @submit.prevent="navigate()">
       <label>搜索范围 <select v-model="scope" aria-label="搜索范围">
         <option value="segments">转写片段</option><option value="metadata">节目标题与简介</option>
       </select></label>
@@ -106,26 +109,24 @@ function openEpisode(episodeId: string) {
         <option v-for="item in topics" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
       <label>开始日期 <input v-model="dateFrom" type="date" aria-label="开始日期" /></label>
       <label>结束日期 <input v-model="dateTo" type="date" aria-label="结束日期" /></label>
-      <label v-if="scope === 'segments'"><input v-model="grouped" type="checkbox" /> 按单集聚合</label>
-      <button :disabled="loading || !q.trim()">应用筛选</button>
+      <div class="filter-actions"><label v-if="scope === 'segments'" class="grouping-toggle"><input v-model="grouped" type="checkbox" /> 按单集聚合</label><button class="primary" :disabled="loading || !q.trim()">应用筛选</button></div>
     </form>
+    </details>
     <p v-if="catalogError" class="muted">{{ catalogError }}</p>
-    <p v-if="loading" class="muted" role="status">检索中…</p>
-    <div v-if="error" class="skip" role="alert"><p>{{ error }}</p>
+    <p v-if="loading" class="loading-state" role="status">正在寻找相关原文…</p>
+    <div v-if="error" class="error-state" role="alert"><p>{{ error }}</p>
       <button v-if="scope === 'segments' && mode !== 'keyword'" @click="navigate(1, q, 'keyword')">改用关键词检索</button>
     </div>
     <template v-if="result">
-      <p class="muted">
-        {{ result.total_is_exact ? '共' : '候选窗口内共' }} {{ result.total }} 个片段 · 检索执行 {{ result.took_ms }} ms
-      </p>
+      <div class="result-summary"><span>{{ result.total_is_exact ? '找到' : '当前可浏览' }} {{ result.total }} 个片段</span><span>检索耗时 {{ result.took_ms }} ms</span></div>
       <p v-if="!result.total_is_exact" class="muted">最多浏览前 {{ result.result_window }} 条候选，可用筛选缩小范围。</p>
       <template v-if="result.groups && result.groups.length">
         <div v-for="group in result.groups" :key="group.episode_id" class="card">
           <div class="row" style="justify-content: space-between">
-            <strong style="cursor: pointer" @click="openEpisode(group.episode_id)">
+            <button class="group-title" @click="openEpisode(group.episode_id)">
               {{ group.episode_title }}
-            </strong>
-            <span class="muted">{{ group.hit_count }} 段命中 · max={{ group.max_score.toFixed(3) }}</span>
+            </button>
+            <span class="muted">{{ group.hit_count }} 段相关原文</span>
           </div>
           <SegmentCard v-for="hit in group.hits || [group.best_hit]" :key="hit.segment_id" :hit="hit" @open-episode="openEpisode" />
         </div>
@@ -136,18 +137,46 @@ function openEpisode(episodeId: string) {
     </template>
     <template v-if="episodes">
       <p class="muted">共 {{ episodes.total }} 个节目。标题和简介可以先于转写内容被检索。</p>
-      <article v-for="item in episodes.items" :key="item.episode_id" class="card">
-        <RouterLink :to="item.jump_url"><strong>{{ item.title }}</strong></RouterLink>
+      <article v-for="item in episodes.items" :key="item.episode_id" class="card metadata-result">
+        <h2><RouterLink :to="item.jump_url">{{ item.title }}</RouterLink></h2>
         <p>{{ item.description }}</p><p class="muted">{{ item.published_at?.slice(0, 10) }}</p>
       </article>
     </template>
     <template v-if="currentPage">
       <p v-if="!currentPage.total" class="muted">没有找到匹配结果。</p>
-      <nav class="card row" aria-label="搜索分页">
+      <nav class="row pagination" aria-label="搜索分页">
         <button :disabled="loading || currentPage.page <= 1" @click="navigate(currentPage.page - 1)">上一页</button>
         <span>第 {{ currentPage.page }} 页</span>
         <button :disabled="loading || !currentPage.has_next" @click="navigate(currentPage.page + 1)">下一页</button>
       </nav>
     </template>
+    <section v-if="!q.trim() && !loading" class="search-start"><AppIcon name="book" :size="30" /><h2>你想听懂什么？</h2><p>试着输入一个概念、一段记忆，或你正在思考的问题。</p><div class="row"><button @click="navigate(1, 'Python memory management', 'hybrid')">Python 内存管理</button><button @click="navigate(1, 'AI in open source', 'hybrid')">AI 与开源</button></div></section>
   </div>
 </template>
+
+<style scoped>
+.search-view { max-width: 1120px; }
+.page-heading > .app-icon { color: #b5c999; margin-bottom: 8px; }
+.filter-panel { border: 1px solid #39472d; border-radius: 10px; background: #1d2519; margin-bottom: 26px; }
+.filter-panel > summary { display: flex; align-items: center; gap: 10px; padding: 8px 18px; min-height: 49px; font-size: 13px; cursor: pointer; list-style: none; color: #d7e4c6; }
+.filter-panel > summary span { margin-left: auto; font-size: 12px; color: #bdcba9; }
+.filter-panel[open] > summary { border-bottom: 1px solid #3b492f; }
+.search-filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 17px 14px; padding: 20px; }
+.search-filters > label { display: grid; gap: 7px; min-width: 0; font-size: 12px; color: #b9c9a4; }
+.search-filters select, .search-filters input[type="date"] { width: 100%; font-size: 13px; padding-inline: 10px; }
+.filter-actions { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 15px; }
+.grouping-toggle { display: flex; align-items: center; gap: 9px; min-height: 44px; font-size: 13px; color: #c5d4b1; }
+.result-summary { display: flex; gap: 18px; justify-content: space-between; margin: 26px 0 19px; color: #bfcca9; font-size: 13px; }
+.result-summary > span:last-child { color: #b0c09a; font-size: 12px; }
+.group-title { font: 500 22px/1.5 var(--font-reading); border: 0; background: transparent; text-align: left; padding-inline: 0; }
+.metadata-result h2 { font-size: 25px; }
+.metadata-result p { line-height: 1.9; }
+.pagination > span { color: #bdcda9; font-size: 13px; }
+.search-start { padding: 58px 28px 44px; text-align: center; color: #b9cba1; }
+.search-start h2 { margin: 18px 0 11px; font-size: 29px; color: #eaf0df; }
+.search-start p { font-size: 14px; }
+.search-start .row { justify-content: center; margin-top: 23px; }
+.search-start button { border-radius: 23px; padding-inline: 19px; }
+@media (max-width: 1150px) { .search-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .page-heading > .app-icon { display: none; }.search-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 17px 13px; gap: 16px 10px; }.search-filters > label { font-size: 12px; }.search-filters select, .search-filters input[type="date"] { font-size: 13px; padding-inline: 7px; }.filter-panel > summary { padding-inline: 14px; font-size: 13px; }.filter-panel > summary span { font-size: 12px; max-width: 150px; text-align: right; }.result-summary { font-size: 12px; }.metadata-result h2 { font-size: 23px; }.search-start { padding: 36px 0 25px; }.search-start p { font-size: 16px; } }
+</style>

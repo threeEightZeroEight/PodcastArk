@@ -30,7 +30,7 @@ function fmt(ms: number): string {
 
 <template>
   <div ref="container" class="card transcript" aria-label="单集转写">
-    <p class="muted">共 {{ segments.length }} 段（点击定位播放）</p>
+    <p class="transcript-caption">当前页 {{ segments.length }} 段原文，点击时间戳开始收听。</p>
     <button
       v-for="seg in segments"
       :key="seg.segment_id"
@@ -41,34 +41,25 @@ function fmt(ms: number): string {
       @click="emit('seek', seg.start_ms)"
     >
       <span class="ts">{{ fmt(seg.start_ms) }}</span>
-      <span>{{ seg.text }}</span>
+      <span class="transcript-text">{{ seg.text }}</span>
     </button>
   </div>
 </template>
 
 <style scoped>
-.transcript {
-  max-height: 460px;
-  overflow-y: auto;
-}
-.seg {
-  display: grid;
-  grid-template-columns: 56px 1fr;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 4px;
-  text-align: left;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  border-bottom: 1px solid var(--line);
-  cursor: pointer;
-}
-.seg.active {
-  background: #eff6ff;
-}
-.ts {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+.transcript { max-height: 65vh; min-height: 200px; overflow-y: auto; overscroll-behavior: contain; padding: 0 18px 15px; background: #1e271a; scrollbar-width: thin; scrollbar-color: #617447 #1e271a; }
+.transcript-caption { position: sticky; top: 0; padding: 17px 13px 16px; margin: 0 0 3px; background: #1e271a; border-bottom: 1px solid #3d4c30; color: #becfa7; font-size: 12px; z-index: 1; }
+.seg { display: grid; grid-template-columns: 61px minmax(0, 1fr); gap: 17px; width: 100%; padding: 17px 13px; text-align: left; background: transparent; border: 0; border-left: 2px solid transparent; border-bottom: 1px solid #34442a; border-radius: 0; align-items: baseline; }
+.seg:hover { background: #283721; border-color: #4d6735; }
+.seg.active { background: #34492a; border-left-color: #d6ee84; }
+.ts { color: #bfd5a2; font-family: var(--font-ui); font-size: 12px; font-variant-numeric: tabular-nums; padding-block: 3px; }
+.seg.active .ts { color: #e2f4c3; }
+.transcript-text { font: 400 18px/1.9 var(--font-reading); color: #dfe9d3; }
+@media (max-width: 760px) {
+  .transcript { padding-inline: 8px; max-height: 70vh; }
+  .transcript-caption { padding-inline: 9px; font-size: 12px; line-height: 1.9; }
+  .seg { grid-template-columns: 45px minmax(0, 1fr); gap: 10px; padding: 15px 9px; }
+  .transcript-text { font-size: 17px; line-height: 1.9; }
+  .ts { font-size: 12px; }
 }
 </style>
