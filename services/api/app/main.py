@@ -220,6 +220,43 @@ def episode_segments(episode_id: str, limit: int = 50, offset: int = 0) -> Dict:
         engine.dispose()
 
 
+@app.get("/podcasts")
+def list_podcasts(limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0)) -> Dict:
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            total = int(session.execute(text("SELECT COUNT(*) FROM podcasts")).scalar() or 0)
+            rows = session.execute(text(
+                "SELECT p.id, p.title AS name, COUNT(e.id) AS episode_count "
+                "FROM podcasts p LEFT JOIN episodes e ON e.podcast_id = p.id "
+                "GROUP BY p.id, p.title ORDER BY p.title, p.id LIMIT :limit OFFSET :offset"
+            ), {"limit": limit, "offset": offset}).fetchall()
+        return {"items": [dict(row._mapping) for row in rows], "total": total, "limit": limit, "offset": offset}
+    finally:
+        engine.dispose()
+
+
+@app.get("/topics")
+def list_topics(limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0)) -> Dict:
+    """Browse only the published topic release, with actual segment counts."""
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            release = session.execute(text("SELECT release_id FROM topic_active_release WHERE id='current'")).scalar()
+            if not release:
+                return {"items": [], "total": 0, "limit": limit, "offset": offset, "release_id": None}
+            total = int(session.execute(text("SELECT COUNT(*) FROM topics WHERE release_id = :r"), {"r": release}).scalar() or 0)
+            rows = session.execute(text(
+                "SELECT t.id, t.name, COUNT(st.segment_id) AS segment_count "
+                "FROM topics t LEFT JOIN segment_topics st ON st.topic_id = t.id AND st.release_id = :r "
+                "WHERE t.release_id = :r GROUP BY t.id, t.name "
+                "ORDER BY COUNT(st.segment_id) DESC, t.name, t.id LIMIT :limit OFFSET :offset"
+            ), {"r": release, "limit": limit, "offset": offset}).fetchall()
+        return {"items": [dict(row._mapping) for row in rows], "total": total, "limit": limit, "offset": offset, "release_id": release}
+    finally:
+        engine.dispose()
+
+
 @app.get("/search/episodes")
 def search_episodes(
     q: str,

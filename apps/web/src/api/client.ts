@@ -1,6 +1,7 @@
 import axios from "axios";
 import type {
   AdminStats,
+  CatalogResponse,
   AdoptFeedResponse,
   DiscoverResponse,
   Episode,
@@ -18,6 +19,14 @@ import type {
 } from "./types";
 
 const http = axios.create({ baseURL: "/api", timeout: 60000 });
+
+export async function fetchTopics(offset = 0): Promise<CatalogResponse> {
+  return (await http.get("/topics", { params: { limit: 100, offset } })).data;
+}
+
+export async function fetchPodcasts(offset = 0): Promise<CatalogResponse> {
+  return (await http.get("/podcasts", { params: { limit: 100, offset } })).data;
+}
 
 export async function fetchHealth(): Promise<{ status: string; migration?: string }> {
   const { data } = await http.get("/health");

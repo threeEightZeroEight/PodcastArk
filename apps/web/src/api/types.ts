@@ -5,6 +5,14 @@ export interface TopicRef {
   name: string;
 }
 
+export interface CatalogResponse {
+  items: (TopicRef & { segment_count?: number; episode_count?: number })[];
+  total: number;
+  limit: number;
+  offset: number;
+  release_id?: string | null;
+}
+
 export interface ScoreSet {
   bm25?: number | null;
   vector?: number | null;

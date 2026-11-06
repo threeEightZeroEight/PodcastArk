@@ -90,6 +90,14 @@ export interface EpisodeMetadataSearchResponse {
   items: EpisodeMetadataSearchHit[];
 }
 
+export interface CatalogResponse {
+  items: { id: string; name: string; segment_count?: number; episode_count?: number }[];
+  total: number;
+  limit: number;
+  offset: number;
+  release_id?: string | null;
+}
+
 export interface SearchResponse {
   query: string;
   mode: SearchMode;

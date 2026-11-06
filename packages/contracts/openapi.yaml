@@ -18,6 +18,32 @@ tags:
   - name: admin
 
 paths:
+  /podcasts:
+    get:
+      tags: [episodes]
+      summary: 已入库播客目录（含尚未完成转写的单集计数）
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: 播客目录
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CatalogResponse" }
+  /topics:
+    get:
+      tags: [topics]
+      summary: 当前已发布版本的主题目录与片段计数
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: 主题目录，无发布版本时为空
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CatalogResponse" }
   /search:
     get:
       tags: [search]
@@ -339,6 +365,24 @@ paths:
 
 components:
   schemas:
+    CatalogResponse:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+        release_id: { type: string, nullable: true }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              episode_count: { type: integer }
+              segment_count: { type: integer }
     ErrorDetail:
       type: object
       properties:
