@@ -61,6 +61,12 @@ class ElasticsearchIndexClient:
         except Exception as exc:  # noqa: BLE001
             raise SearchIndexError(f"ES 别名切换失败：{type(exc).__name__}") from exc
 
+    def refresh(self, index: str) -> None:
+        try:
+            self._client.indices.refresh(index=index)
+        except Exception as exc:
+            raise SearchIndexError(f"ES 刷新失败：{type(exc).__name__}") from exc
+
     def resolve_alias(self, name: str) -> str:
         try:
             result = self._client.indices.get_alias(name=name)

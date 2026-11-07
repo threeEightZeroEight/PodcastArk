@@ -75,6 +75,10 @@ class SearchIndexClient(Protocol):
     def bulk_index(self, index: str, documents: List[Tuple[str, Dict]]) -> None:
         ...
 
+    def refresh(self, index: str) -> None:
+        """Make successful writes searchable before recording INDEXED."""
+        ...
+
     def update_aliases(self, actions: List[Dict]) -> None:
         ...
 
@@ -118,6 +122,10 @@ class FakeSearchIndexClient:
     def bulk_index(self, index: str, documents: List[Tuple[str, Dict]]) -> None:
         for doc_id, document in documents:
             self.index_document(index, doc_id, document)
+
+    def refresh(self, index: str) -> None:
+        if index not in self.indices and index not in self.aliases:
+            raise SearchIndexError(f"索引不存在：{index}")
 
     def update_aliases(self, actions: List[Dict]) -> None:
         self.alias_requests.append(list(actions))

@@ -1,0 +1,328 @@
+{
+  "$defs": {
+    "EpisodeMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "podcast_id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
+          "title": "Podcast Id",
+          "type": "string"
+        },
+        "guid": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Guid",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "audio_url": {
+          "format": "uri",
+          "maxLength": 1024,
+          "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://",
+          "title": "Audio Url",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Summary"
+        },
+        "published_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Published At"
+        },
+        "duration_sec": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Sec"
+        }
+      },
+      "required": [
+        "id",
+        "podcast_id",
+        "guid",
+        "title",
+        "audio_url"
+      ],
+      "title": "EpisodeMetadata",
+      "type": "object"
+    },
+    "PodcastBundle": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "rss_url": {
+          "format": "uri",
+          "maxLength": 512,
+          "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://",
+          "title": "Rss Url",
+          "type": "string"
+        },
+        "author": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Author"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Category"
+        },
+        "image_url": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "maxLength": 512,
+              "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Url"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "maxLength": 16,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "license_status": {
+          "default": "unknown",
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "License Status",
+          "type": "string"
+        },
+        "allowed_for_processing": {
+          "default": false,
+          "title": "Allowed For Processing",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "rss_url"
+      ],
+      "title": "PodcastBundle",
+      "type": "object"
+    },
+    "SegmentBundle": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "start_ms": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Start Ms",
+          "type": "integer"
+        },
+        "end_ms": {
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "title": "End Ms",
+          "type": "integer"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "vector": {
+          "items": {
+            "maximum": 3.4028234663852886e+38,
+            "minimum": -3.4028234663852886e+38,
+            "type": "number"
+          },
+          "maxItems": 1024,
+          "minItems": 1024,
+          "title": "Vector",
+          "type": "array"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "maxLength": 16,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "asr_confidence": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asr Confidence"
+        }
+      },
+      "required": [
+        "id",
+        "start_ms",
+        "end_ms",
+        "text",
+        "vector"
+      ],
+      "title": "SegmentBundle",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "embedding_model": {
+      "const": "BAAI/bge-m3",
+      "title": "Embedding Model",
+      "type": "string"
+    },
+    "embedding_dim": {
+      "const": 1024,
+      "title": "Embedding Dim",
+      "type": "integer"
+    },
+    "podcast": {
+      "$ref": "#/$defs/PodcastBundle"
+    },
+    "episode": {
+      "$ref": "#/$defs/EpisodeMetadata"
+    },
+    "segments": {
+      "items": {
+        "$ref": "#/$defs/SegmentBundle"
+      },
+      "minItems": 1,
+      "title": "Segments",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "embedding_model",
+    "embedding_dim",
+    "podcast",
+    "episode",
+    "segments"
+  ],
+  "title": "EpisodeBundle",
+  "type": "object"
+}

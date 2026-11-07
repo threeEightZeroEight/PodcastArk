@@ -11,6 +11,12 @@ class _FakeIndices:
         self.aliases = []
         self.existing = set()
         self.fail = None
+        self.refreshed = []
+
+    def refresh(self, index):
+        if self.fail == "refresh":
+            raise RuntimeError("boom")
+        self.refreshed.append(index)
 
     def exists(self, index):
         if self.fail == "exists":
@@ -100,6 +106,16 @@ def test_bulk_index_uses_helpers(monkeypatch):
 def test_document_error_wrapped():
     with pytest.raises(SearchIndexError):
         ElasticsearchIndexClient("http://x", client=_FakeES(fail_index=True)).index_document("i", "d", {})
+
+
+def test_refresh_makes_writes_visible_and_wraps_backend_errors():
+    fake = _FakeES()
+    client = ElasticsearchIndexClient("http://x", client=fake)
+    client.refresh("segment_index")
+    assert fake.indices.refreshed == ["segment_index"]
+    fake.indices.fail = "refresh"
+    with pytest.raises(SearchIndexError, match="ES 刷新失败"):
+        client.refresh("segment_index")
 
 class _FakeSearchES:
     def __init__(self, *, fail=False):

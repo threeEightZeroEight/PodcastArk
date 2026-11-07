@@ -22,6 +22,8 @@ Docker Desktop 按用户安装后，如果当前终端还找不到 `docker`，�
 
 ## 数据恢复
 
+后续 A 交付少量新增节目时，使用 [单集数据包交接](./EPISODE_IMPORT.md) 的导出和追加导入命令；已有数据库无需清空或重新恢复全量备份。
+
 交接目录 `podcastark-handover/` 和运行数据不入 Git/镜像。交接 SQL 含表结构和原始二进制向量，应按原始字节导入新库，不能通过 PowerShell `Get-Content` 文本管道。ES JSON 不含向量，恢复后必须从 MySQL 已有向量重建 ES；无需重转写或重算文档 embedding。安全恢复及检查见 `DOWNSTREAM_DATA.md`。
 
 复用重建入口（运行前确认数据已导入）：
