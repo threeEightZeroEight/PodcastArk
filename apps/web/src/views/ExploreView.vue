@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import KnowledgeGraph from "../components/KnowledgeGraph.vue";
 import TrendChart from "../components/TrendChart.vue";
@@ -9,7 +9,6 @@ import { fetchTopics, fetchTopicGraph, fetchTopicOpinions, fetchTopicTrend } fro
 import { errorMessage } from "../api/errors";
 import type { GraphData, OpinionResponse, TrendResponse, TopicRef } from "../api/types";
 
-const topicId = ref("");
 const topics = ref<TopicRef[]>([]);
 const catalogLoading = ref(true);
 const proposition = ref("");
@@ -18,6 +17,10 @@ const opinionError = ref("");
 const loading = ref(false);
 const router = useRouter();
 const route = useRoute();
+const topicId = computed(() => {
+  const topic = route.query.topic;
+  return typeof topic === "string" && topic ? topic : (topics.value[0]?.id ?? "");
+});
 let topicRequest = 0;
 let opinionRequest = 0;
 let trendRequest = 0;
@@ -32,7 +35,6 @@ async function load(id: string) {
   const current = ++topicRequest;
   opinionRequest++;
   trendRequest++;
-  topicId.value = id;
   error.value = "";
   graph.value = null;
   trend.value = null;
@@ -60,12 +62,11 @@ async function reloadTrend() {
 }
 
 function selectTopic(id: string) { void router.push({ path: "/explore", query: { topic: id } }); }
-watch(() => route.query.topic, (id) => { if (typeof id === "string") void load(id); }, { immediate: true });
+watch(topicId, (id) => { if (id) void load(id); }, { immediate: true });
 onMounted(async () => {
   try {
     const result = await fetchTopics();
     topics.value = result.items;
-    if (!route.query.topic && topics.value.length) selectTopic(topics.value[0].id);
   } catch (cause) { error.value = errorMessage(cause); }
   finally { catalogLoading.value = false; }
 });
