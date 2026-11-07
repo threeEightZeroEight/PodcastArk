@@ -82,23 +82,23 @@ async function adopt(item: DiscoverItem) {
 
 <style scoped>
 .discovery-view { max-width: 1120px; }
-.page-heading > .app-icon { color: #c1d3a5; margin-bottom: 9px; }
-.discovery-search { display: flex; gap: 14px; align-items: center; padding: 8px 9px 8px 20px; background: #252f1e; border: 1px solid #667d49; border-radius: 11px; }
-.discovery-search > .app-icon { color: #c6dbaa; }
+.page-heading > .app-icon { color: var(--accent); margin-bottom: 9px; }
+.discovery-search { display: flex; gap: 14px; align-items: center; padding: 8px 9px 8px 20px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 11px; }
+.discovery-search > .app-icon { color: var(--accent); }
 .discovery-search input { flex: 1; border: 0; background: transparent; padding-inline: 0; font-size: 16px; }
 .discovery-search button { min-width: 83px; }
-.source-note { color: #b5c6a0; font-size: 12px; line-height: 1.9; margin: 17px 0 25px; }
-.result-caption { font-size: 13px; color: #c4d2b2; margin: 25px 0 19px; }
+.source-note { color: var(--muted); font-size: 12px; line-height: 1.9; margin: 17px 0 25px; }
+.result-caption { font-size: 13px; color: var(--muted); margin: 25px 0 19px; }
 .feed-result { display: flex; gap: 22px; padding: 25px; }
-.feed-symbol { background: #33432a; color: #dbedbc; width: 57px; height: 57px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; flex-shrink: 0; }
+.feed-symbol { background: var(--accent-soft); color: var(--accent); width: 57px; height: 57px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; flex-shrink: 0; }
 .feed-content { min-width: 0; flex: 1; }
 .feed-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
 .feed-heading h2 { font-size: 25px; margin: 0; }
 .feed-heading > span { font-size: 12px; flex-shrink: 0; }
-.rss-address { font: 12px/1.8 ui-monospace, monospace; color: #b8c9a1; overflow-wrap: anywhere; margin: 11px 0 17px; }
+.rss-address { font: 12px/1.8 ui-monospace, monospace; color: var(--muted); overflow-wrap: anywhere; margin: 11px 0 17px; }
 .feed-content > .muted { margin-top: 15px; margin-bottom: 0; }
-.discovery-empty { padding: 65px 25px; text-align: center; color: #bcccaa; }
-.discovery-empty h2 { margin-top: 27px; color: #e9f1dd; font-size: 28px; }
+.discovery-empty { padding: 65px 25px; text-align: center; color: var(--muted); }
+.discovery-empty h2 { margin-top: 27px; color: var(--fg); font-size: 28px; }
 .discovery-empty p { font-size: 14px; }
 @media (max-width: 760px) { .page-heading > .app-icon { display: none; }.discovery-search { padding-left: 14px; gap: 10px; }.discovery-search input { font-size: 16px; }.discovery-search button { min-width: 66px; padding-inline: 14px; }.feed-result { gap: 13px; padding: 20px 17px; }.feed-symbol { width: 41px; height: 41px; }.feed-heading { display: block; }.feed-heading h2 { font-size: 22px; margin-bottom: 11px; }.discovery-empty { padding-inline: 0; }.discovery-empty p { font-size: 16px; } }
 </style>

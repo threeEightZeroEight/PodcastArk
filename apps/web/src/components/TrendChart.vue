@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import * as echarts from "echarts";
 import type { TrendResponse } from "../api/types";
+import { dataColors, readChartTheme } from "../ui/chartTheme";
 
 const props = defineProps<{ data: TrendResponse }>();
 const container = ref<HTMLDivElement | null>(null);
@@ -11,14 +12,15 @@ let observer: ResizeObserver | undefined;
 function render(data: TrendResponse) {
   if (!container.value) return;
   if (!chart) chart = echarts.init(container.value);
+  const theme = readChartTheme(container.value);
   chart.setOption({
     backgroundColor: "transparent",
-    textStyle: { color: "#d8e6c5", fontFamily: "Segoe UI, Microsoft YaHei, sans-serif", fontSize: 12 },
+    textStyle: { color: theme.muted, fontFamily: theme.fontFamily, fontSize: 12 },
     grid: { left: 10, right: 15, top: 25, bottom: 8, containLabel: true },
-    tooltip: { trigger: "axis", backgroundColor: "#27371e", borderColor: "#667f48", textStyle: { color: "#edf5df", fontSize: 13 } },
-    xAxis: { type: "category", data: data.points.map((p) => p.bucket), axisLabel: { color: "#bdcfa5", fontSize: 12 }, axisLine: { lineStyle: { color: "#60774a" } }, axisTick: { show: false } },
-    yAxis: { type: "value", minInterval: 1, axisLabel: { color: "#bdcfa5", fontSize: 12 }, splitLine: { lineStyle: { color: "#3c4c30" } } },
-    series: [{ type: "bar", data: data.points.map((p) => p.count), barMaxWidth: 36, itemStyle: { color: "#bdd68a", borderRadius: [3, 3, 0, 0] } }],
+    tooltip: { trigger: "axis", backgroundColor: theme.paper, borderColor: theme.border, textStyle: { color: theme.ink, fontSize: 13 } },
+    xAxis: { type: "category", data: data.points.map((p) => p.bucket), axisLabel: { color: theme.muted, fontSize: 12 }, axisLine: { lineStyle: { color: theme.border } }, axisTick: { show: false } },
+    yAxis: { type: "value", minInterval: 1, axisLabel: { color: theme.muted, fontSize: 12 }, splitLine: { lineStyle: { color: theme.grid } } },
+    series: [{ type: "bar", data: data.points.map((p) => p.count), barMaxWidth: 36, itemStyle: { color: dataColors.olive, borderRadius: [3, 3, 0, 0] } }],
   });
 }
 

@@ -152,23 +152,23 @@ watch(activeMs, (ms) => {
 </template>
 
 <style scoped>
-.back-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; background: transparent; border: 0; padding-left: 0; font-size: 13px; color: #c0cfad; margin-bottom: 20px; }
+.back-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; background: transparent; border: 0; padding-left: 0; font-size: 13px; color: var(--accent); margin-bottom: 20px; }
 .back-link:hover { background: transparent; }
 .back-link .app-icon { transform: rotate(180deg); }
 .episode-overview { display: grid; grid-template-columns: 1fr; align-items: center; gap: 31px; padding-bottom: 31px; border-bottom: 1px solid var(--line); margin-bottom: 28px; }
 .episode-overview.with-artwork { grid-template-columns: 230px minmax(0, 1fr); }
 .episode-overview > img { width: 100%; aspect-ratio: 1.25; object-fit: cover; border-radius: 12px; }
-.podcast-name { color: #c5d5af; font-size: 12px; margin-bottom: 14px; }
+.podcast-name { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
 .episode-copy h1 { font-size: clamp(28px, 2.7vw, 39px); line-height: 1.3; font-weight: 400; margin-bottom: 17px; }
-.episode-meta { display: flex; align-items: center; gap: 17px; flex-wrap: wrap; color: #b5c69d; font-size: 12px; margin-bottom: 20px; }
+.episode-meta { display: flex; align-items: center; gap: 17px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-bottom: 20px; }
 .episode-meta > span { display: inline-flex; align-items: center; gap: 7px; }
-.episode-description { color: #bfcdaf; font-size: 15px; line-height: 1.85; }
+.episode-description { color: var(--muted); font-size: 15px; line-height: 1.85; }
 .episode-copy > .button { min-height: 45px; }
 .transcript-heading { margin-bottom: 19px; }
 .transcript-heading h2 { font-size: 26px; margin: 0; }
-.transcript-heading > span { font-size: 12px; color: #bdcea7; }
+.transcript-heading > span { font-size: 12px; color: var(--muted); }
 .transcript-pagination { margin-top: 24px; }
-.transcript-pagination > span { flex-basis: 100%; color: #c1cfad; font-size: 13px; }
+.transcript-pagination > span { flex-basis: 100%; color: var(--muted); font-size: 13px; }
 .transcript-pagination button { font-size: 13px; }
 @media (max-width: 1100px) { .episode-overview.with-artwork { grid-template-columns: 185px minmax(0, 1fr); gap: 25px; }.episode-copy h1 { font-size: 31px; } }
 @media (max-width: 760px) {

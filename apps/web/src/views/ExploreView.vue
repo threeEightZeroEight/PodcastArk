@@ -128,16 +128,16 @@ async function compare() {
 </template>
 
 <style scoped>
-.page-heading > .app-icon { margin-bottom: 9px; color: #bdcf9d; }
+.page-heading > .app-icon { margin-bottom: 9px; color: var(--accent); }
 .explore-controls { gap: 15px; padding: 17px 20px; }
-.explore-controls label { display: inline-flex; gap: 12px; align-items: center; color: #c8d8b1; font-size: 13px; flex: 1; min-width: 0; }
+.explore-controls label { display: inline-flex; gap: 12px; align-items: center; color: var(--muted); font-size: 13px; flex: 1; min-width: 0; }
 .explore-controls label select { min-width: 180px; max-width: 360px; flex: 1; }
 .explore-controls select { font-size: 13px; }
 .explore-controls button { font-size: 13px; }
 .explore-visuals { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .explore-visuals > :deep(.card) { margin-bottom: 5px; }
-.proposition-form { margin-top: 27px; padding: 27px; border-color: #52683a; }
-.proposition-form > label { font: 500 26px/1.4 var(--font-reading); color: #edf4e3; }
+.proposition-form { margin-top: 27px; padding: 27px; border-color: var(--accent-line); }
+.proposition-form > label { font: 500 26px/1.4 var(--font-reading); color: var(--fg); }
 .proposition-form .muted { font-size: 14px; line-height: 1.9; margin: 11px 0 19px; }
 .proposition-form input { min-height: 47px; }
 .proposition-form button { min-height: 47px; }

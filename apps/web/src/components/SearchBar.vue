@@ -38,11 +38,12 @@ function submit() {
 </template>
 
 <style scoped>
-.search-box { display: flex; align-items: center; gap: 15px; background: #273020; border: 1px solid #6f8153; border-radius: 12px; padding: 8px 9px 8px 21px; margin-bottom: 18px; min-height: 65px; }
-.search-box > .app-icon { color: #c1d4a4; }
+.search-box { display: flex; align-items: center; gap: 15px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; padding: 8px 9px 8px 21px; margin-bottom: 18px; min-height: 65px; }
+.search-box > .app-icon { color: var(--accent); }
+.search-box:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 input { flex: 1; border: 0; padding: 5px 0; background: transparent; min-width: 0; font-size: 16px; }
 input:focus-visible { outline: 0; }
-select { background: #202a1a; font-size: 13px; max-width: 150px; border-color: #485c33; }
+select { font-size: 13px; max-width: 150px; }
 button { border-radius: 8px; min-width: 77px; min-height: 46px; }
 @media (max-width: 760px) {
   .search-box { display: grid; grid-template-columns: 23px minmax(0, 1fr) auto; gap: 7px 11px; padding: 10px 12px; }

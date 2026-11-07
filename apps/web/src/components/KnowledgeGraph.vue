@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import cytoscape, { type Core, type NodeSingular } from "cytoscape";
 import type { GraphData, GraphEdge, GraphNode } from "../api/types";
+import { dataColors, readChartTheme } from "../ui/chartTheme";
 
 const props = defineProps<{ data: GraphData }>();
 const emit = defineEmits<{ (e: "select-topic", topicId: string): void; (e: "open-source", path: string): void }>();
@@ -11,11 +12,11 @@ let cy: Core | null = null;
 let observer: ResizeObserver | undefined;
 
 const COLOR: Record<GraphNode["type"], string> = {
-  TOPIC: "#d4e69b",
-  SEGMENT: "#9db78d",
-  EPISODE: "#8bb6aa",
-  PODCAST: "#d0b583",
-  CLAIM: "#d4a28b",
+  TOPIC: dataColors.olive,
+  SEGMENT: dataColors.slate,
+  EPISODE: dataColors.teal,
+  PODCAST: dataColors.ochre,
+  CLAIM: dataColors.clay,
 };
 const LABEL: Record<GraphNode["type"], string> = { TOPIC: "主题", SEGMENT: "片段", EPISODE: "单集", PODCAST: "播客", CLAIM: "观点" };
 const RELATION: Record<GraphEdge["type"], string> = { MENTIONS: "提及", RELATED_TO: "相关主题", SUPPORTS: "支持", OPPOSES: "反对", FROM_EPISODE: "来自单集" };
@@ -34,11 +35,12 @@ function render(data: GraphData) {
   cy?.destroy();
   inspection.value = null;
   if (!container.value) return;
+  const theme = readChartTheme(container.value);
   cy = cytoscape({
     container: container.value,
     elements: [
       ...data.nodes.map((n) => ({
-        data: { id: n.id, label: n.label, color: COLOR[n.type] || "#64748b", type: n.type, jump_url: n.jump_url },
+        data: { id: n.id, label: n.label, color: COLOR[n.type] || theme.muted, type: n.type, jump_url: n.jump_url },
       })),
       ...data.edges.map((e, i) => ({
         data: { id: `e${i}`, source: e.source, target: e.target, type: e.type, weight: e.weight },
@@ -51,11 +53,11 @@ function render(data: GraphData) {
           label: "",
           "background-color": "data(color)",
           "font-size": "12px",
-          "font-family": "Segoe UI, Microsoft YaHei, sans-serif",
+          "font-family": theme.fontFamily,
           width: "18px",
           height: "18px",
-          color: "#e1ebd6",
-          "text-outline-color": "#20271c",
+          color: theme.ink,
+          "text-outline-color": theme.paper,
           "text-outline-width": 2,
           "text-valign": "bottom",
           "text-margin-y": 7,
@@ -67,8 +69,8 @@ function render(data: GraphData) {
       { selector: 'node[type="TOPIC"]', style: { label: "data(label)", width: 29, height: 29 } },
       { selector: 'node[type="PODCAST"]', style: { width: 25, height: 25 } },
       { selector: 'node[type="SEGMENT"]', style: { width: 12, height: 12 } },
-      { selector: "node.hovered, node.inspected", style: { label: "data(label)", "border-width": 2, "border-color": "#f1f8da", "z-index": 10 } },
-      { selector: "edge", style: { width: 1, "line-color": "#71875b", opacity: .48 } },
+      { selector: "node.hovered, node.inspected", style: { label: "data(label)", "border-width": 2, "border-color": theme.ink, "z-index": 10 } },
+      { selector: "edge", style: { width: 1, "line-color": theme.border, opacity: .58 } },
       { selector: "edge.inspected", style: { width: 2, opacity: 1 } },
       { selector: ".dimmed", style: { opacity: .14 } },
     ],
@@ -129,12 +131,12 @@ onBeforeUnmount(() => { observer?.disconnect(); cy?.destroy(); });
   height: 420px;
 }
 .graph-title { font-size: 23px; margin: 0 0 10px; }
-.graph-legend { display: flex; flex-wrap: wrap; gap: 10px 17px; margin: 16px 0 0; color: #c7d7b2; font-size: 12px; }
+.graph-legend { display: flex; flex-wrap: wrap; gap: 10px 17px; margin: 16px 0 0; color: var(--muted); font-size: 12px; }
 .graph-legend > span { display: inline-flex; gap: 7px; align-items: center; }
 .graph-legend i { width: 7px; height: 7px; border-radius: 50%; }
-.graph-inspector { border-top: 1px solid #4b6037; padding-top: 18px; margin-top: 19px; }
-.node-type { font-size: 12px; color: #c2d7a1; margin-bottom: 7px; }
-.node-label { font: 400 17px/1.85 var(--font-reading); color: #e3edd5; margin-bottom: 14px; overflow-wrap: anywhere; }
-.graph-inspector button { font-size: 13px; color: #e1f1c1; }
+.graph-inspector { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 19px; }
+.node-type { font-size: 12px; color: var(--muted); margin-bottom: 7px; }
+.node-label { font: 400 17px/1.85 var(--font-reading); color: var(--fg); margin-bottom: 14px; overflow-wrap: anywhere; }
+.graph-inspector button { font-size: 13px; color: var(--accent); }
 @media (max-width: 760px) { .graph { height: 360px; } }
 </style>

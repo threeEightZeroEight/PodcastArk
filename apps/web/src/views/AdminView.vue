@@ -109,7 +109,7 @@ th { font-weight: 700; }
 .admin-view > .muted { font-size: 12px; line-height: 1.9; margin-bottom: 22px; }
 .job-filters { padding-block: 15px; }
 .job-filters select { font-size: 13px; }
-.pagination { margin-bottom: 27px; color: #bfd0a7; font-size: 13px; }
+.pagination { margin-bottom: 27px; color: var(--muted); font-size: 13px; }
 .experiments h3 { font-size: 25px; margin-top: 0; }
 .experiments table { min-width: 570px; }
 @media (max-width: 1100px) { .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -78,14 +78,14 @@ async function play() {
 .tile-caption { font-size: 12px; z-index: 1; padding-right: 36px; }
 .tile-rings { position: absolute; width: 160px; height: 160px; right: -38px; bottom: -85px; border-radius: 50%; border: 25px solid currentColor; opacity: .12; }
 .tile-rings::after { content: ""; position: absolute; inset: 15px; border: 12px solid currentColor; border-radius: 50%; }
-.tile-play { position: absolute; right: 10px; bottom: 10px; z-index: 2; color: #1a291b; background: #fffffff0; box-shadow: 0 4px 10px #17221318; }
-.tile-play:hover:not(:disabled) { background: #fff; transform: scale(1.04); }
+.tile-play { position: absolute; right: 10px; bottom: 10px; z-index: 2; color: var(--accent); background: var(--surface); box-shadow: 0 4px 10px var(--shadow); }
+.tile-play:hover:not(:disabled) { background: var(--on-accent); transform: scale(1.04); }
 .episode-tile h3 { font-size: 18px; line-height: 1.5; margin: 14px 0 7px; font-weight: 500; letter-spacing: -.15px; }
 .episode-tile h3 a { display: inline-flex; align-items: center; min-height: 44px; }
-.tile-reason { font-size: 12px; color: #b0bea0; line-height: 1.8; margin: 0; }
-.tile-timestamp { min-height: 44px; display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: #d3e6b2; }
-.tile-error { font-size: 13px; line-height: 1.7; color: #e9c393; margin: 10px 0 0; }
-.tile-spinner { width: 17px; height: 17px; border: 2px solid #91a47b; border-top-color: #243b18; border-radius: 50%; animation: spin 1s linear infinite; }
+.tile-reason { font-size: 12px; color: var(--muted); line-height: 1.8; margin: 0; }
+.tile-timestamp { min-height: 44px; display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--accent); }
+.tile-error { font-size: 13px; line-height: 1.7; color: var(--warning); margin: 10px 0 0; }
+.tile-spinner { width: 17px; height: 17px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 760px) {
   .tile-visual { aspect-ratio: 1.35; }

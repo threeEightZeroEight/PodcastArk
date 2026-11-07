@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import * as echarts from "echarts";
 import type { AdminStats } from "../api/types";
+import { dataColors, readChartTheme } from "../ui/chartTheme";
 
 const props = defineProps<{ stats: AdminStats }>();
 const container = ref<HTMLDivElement | null>(null);
@@ -11,13 +12,14 @@ let observer: ResizeObserver | undefined;
 function render(stats: AdminStats) {
   if (!container.value) return;
   if (!chart) chart = echarts.init(container.value);
+  const theme = readChartTheme(container.value);
   chart.setOption({
     backgroundColor: "transparent",
-    color: ["#cfe58f", "#8cb2a6", "#d5bc87", "#d6a28b", "#a4b394"],
-    textStyle: { color: "#d5e4c1", fontFamily: "Segoe UI, Microsoft YaHei, sans-serif", fontSize: 12 },
-    tooltip: { trigger: "item", backgroundColor: "#28371f", borderColor: "#67824b", textStyle: { color: "#eef6e0", fontSize: 13 } },
-    legend: { bottom: 0, textStyle: { color: "#c9dcb1", fontSize: 12 }, formatter: (name: string) => `${name}  ${stats.processing_jobs[name] || 0}` },
-    title: { text: "任务状态分布", textStyle: { fontSize: 16, color: "#e6eedb", fontWeight: 500 } },
+    color: Object.values(dataColors),
+    textStyle: { color: theme.muted, fontFamily: theme.fontFamily, fontSize: 12 },
+    tooltip: { trigger: "item", backgroundColor: theme.paper, borderColor: theme.border, textStyle: { color: theme.ink, fontSize: 13 } },
+    legend: { bottom: 0, textStyle: { color: theme.muted, fontSize: 12 }, formatter: (name: string) => `${name}  ${stats.processing_jobs[name] || 0}` },
+    title: { text: "任务状态分布", textStyle: { fontSize: 16, color: theme.ink, fontWeight: 500 } },
     series: [
       {
         type: "pie",
