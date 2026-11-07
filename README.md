@@ -16,7 +16,7 @@
 
 模块化单体 + 独立 Worker（不拆微服务）：
 
-- `services/api`：FastAPI 单体（在线服务；**完整 REST API**，对齐 `openapi.yaml` 全部端点：搜索/单集元数据·转写/主题图谱·趋势·观点/推荐/播放清单/问答/管理看板）。
+- `services/api`：FastAPI 单体（在线服务；**完整 REST API**，对齐 `openapi.yaml` 全部端点：搜索/单集元数据·转写/主题图谱·趋势·观点/推荐/问答/管理看板）。
 - `services/collector` / `services/worker`：采集与数据管线的 Worker（下载 / 转录 / 分析 / 发布事件 / 索引），经 MySQL `processing_jobs` 任务链 + Kafka 事件协作。
 - `jobs/spark`：离线批处理（主题聚类 / 全量索引重建）。
 
@@ -26,7 +26,7 @@
 - 转写：**faster-whisper**（本地推理；Windows 下经 PyAV 解码，`av<19`）
 - 检索：ES `keyword / semantic / hybrid`（`/search` 已实现；hybrid 为 BM25 + BGE-M3 的 RRF 融合）
 - Embedding：**BGE-M3**（`BAAI/bge-m3`，1024 维，真实语义向量，本地推理）；无 GPU 自动回退 CPU；未启用时为规则式哈希词袋向量（非语义）
-- 前端：**`apps/web`（Vue3 + Vite + TypeScript + Pinia）**，ECharts / Cytoscape / wavesurfer.js；8 页面（首页/搜索/全部集/发现/单集/知识探索/播放清单/数据中心），经 Vite 代理调用后端 `/api`。
+- 前端：**`apps/web`（Vue3 + Vite + TypeScript + Pinia）**，ECharts / Cytoscape / wavesurfer.js；7 页面（首页/搜索/全部单集/发现播客/单集详情/知识探索/数据中心），经 Vite 代理调用后端 `/api`。
 
 ## 决策基线（Phase 0 锁定）
 

@@ -16,13 +16,10 @@ const primaryNav = [
   { to: "/home", label: "为你发现", icon: "home" },
   { to: "/search", label: "搜索", icon: "search" },
   { to: "/episodes", label: "全部单集", icon: "library" },
+  { to: "/discover", label: "发现播客", icon: "book" },
   { to: "/explore", label: "知识探索", icon: "compass" },
 ] satisfies { to: string; label: string; icon: IconName }[];
-const libraryNav = [
-  { to: "/playlist/new", label: "播放清单", icon: "queue" },
-  { to: "/discover", label: "发现播客", icon: "book" },
-] satisfies { to: string; label: string; icon: IconName }[];
-const pageLabel = computed(() => [...primaryNav, ...libraryNav].find(item => item.to === route.path)?.label
+const pageLabel = computed(() => primaryNav.find(item => item.to === route.path)?.label
   || (route.name === "episode" ? "单集详情" : "数据中心"));
 
 watch(() => route.query.q, value => { query.value = typeof value === "string" ? value : ""; }, { immediate: true });
@@ -49,18 +46,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", keydown));
     <a class="skip-link" href="#main-content">跳到正文</a>
     <button v-if="menuOpen" class="nav-backdrop" aria-label="关闭导航" @click="menuOpen = false"></button>
     <aside id="app-sidebar" class="app-sidebar" aria-label="主导航">
-      <RouterLink to="/home" class="app-brand" @click="menuOpen = false">
+      <RouterLink to="/home" class="app-brand" aria-label="播客方舟首页" @click="menuOpen = false">
         <AppIcon name="brand" :size="32" />
         <span>播客方舟<small lang="en">PodcastArk</small></span>
       </RouterLink>
       <nav class="primary-nav">
-        <RouterLink v-for="item in primaryNav" :key="item.to" :to="item.to" @click="menuOpen = false">
-          <AppIcon :name="item.icon" /><span>{{ item.label }}</span>
-        </RouterLink>
-      </nav>
-      <p class="nav-label">你的空间</p>
-      <nav class="library-nav">
-        <RouterLink v-for="item in libraryNav" :key="item.to" :to="item.to" @click="menuOpen = false">
+        <RouterLink v-for="item in primaryNav" :key="item.to" :to="item.to" :aria-label="item.label" :title="item.label" @click="menuOpen = false">
           <AppIcon :name="item.icon" /><span>{{ item.label }}</span>
         </RouterLink>
       </nav>
@@ -70,7 +61,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", keydown));
           <p>听见一个好问题。<br>找到它最初的出处。</p>
           <RouterLink to="/episodes" @click="menuOpen = false">打开单集资料库</RouterLink>
         </div>
-        <RouterLink to="/admin/dashboard" class="admin-link" @click="menuOpen = false">
+        <RouterLink to="/admin/dashboard" class="admin-link" aria-label="数据中心" title="数据中心" @click="menuOpen = false">
           <AppIcon name="settings" /><span>数据中心</span>
         </RouterLink>
       </div>

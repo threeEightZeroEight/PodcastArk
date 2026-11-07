@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import uuid
 from time import perf_counter
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -979,65 +978,6 @@ def topic_trend(
     ]
     return {"topic_id": topic_id, "range": range, "points": points}
 
-_PLAYLIST_CANDIDATES = 50
-
-
-@app.post("/playlists/generate")
-def generate_playlist(payload: Dict) -> Dict:
-    """生成播放清单（对齐 `openapi.yaml` `PlaylistResponse`；规格 §7.5）。
-
-    以 `goal` 做**语义检索**取候选片段，按相关度**贪心拼时长**至 `duration_min`
-    （首条超限也保留，保证非空）。依赖真实 embedding provider（否则 501）与 ES（否则 503）。
-    纯计算，不落库。
-    """
-    goal = (payload.get("goal") or "").strip()
-    duration_min = payload.get("duration_min")
-    if not goal:
-        raise HTTPException(status_code=422, detail="goal 不能为空")
-    if not isinstance(duration_min, int) or duration_min < 1:
-        raise HTTPException(status_code=422, detail="duration_min 必须为 >=1 的整数")
-
-    client = _open_search_client()
-    vector = _open_query_embedder().embed_queries([goal])[0]
-    try:
-        parsed = parse_search_response(
-            client.search(
-                SEGMENT_INDEX_ALIAS,
-                build_knn_search_params(vector, size=_PLAYLIST_CANDIDATES),
-            ),
-            mode="semantic",
-        )
-    except SearchIndexError as exc:
-        raise HTTPException(status_code=503, detail=f"检索后端不可用：{exc}") from exc
-    except AnalyzerError as exc:
-        raise HTTPException(status_code=503, detail=f"embedding 不可用：{exc}") from exc
-
-    items: List[Dict] = []
-    total_min = 0.0
-    for hit in parsed["items"]:
-        start_ms = int(hit.get("start_ms") or 0)
-        end_ms = int(hit.get("end_ms") or 0)
-        seg_min = max(0.0, (end_ms - start_ms) / 60000.0)
-        if items and total_min + seg_min > duration_min:
-            break
-        items.append(
-            {
-                "order": len(items) + 1,
-                "segment_id": hit["segment_id"],
-                "episode_title": hit.get("episode_title", ""),
-                "start_ms": start_ms,
-                "end_ms": end_ms,
-                "summary": (hit.get("text") or "")[:120],
-                "reason": hit.get("reason", ""),
-            }
-        )
-        total_min += seg_min
-    return {
-        "playlist_id": uuid.uuid4().hex,
-        "title": f"{goal} 播放清单",
-        "total_duration_min": int(total_min),
-        "items": items,
-    }
 
 @app.get("/recommendations/home")
 def recommendations_home(

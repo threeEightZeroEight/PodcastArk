@@ -196,10 +196,10 @@ RESULT=ALL_PASS
 
 1. **Analyzer 为规则式**（词袋哈希向量 + 规则 claims + 抽取式摘要）——**非语义模型**；`claims` 依赖线索词，可能为 0。
 2. **Spark 数据管道**在 Windows 经 SQLAlchemy 桥接（无 winutils）；KMeans 仍为 MLlib 真实计算。
-3. **API 已补齐契约端点**（`openapi.yaml` 13/13）：搜索三模式、单集元数据/转写、主题图谱·趋势·观点、推荐、播放清单、问答、管理看板（stats/jobs/retry/experiments）。检索需真实 embedding（BGE-M3）；无 provider → 501。
+3. **API 契约**（`openapi.yaml`）：搜索三模式、单集元数据/转写、主题图谱·趋势·观点、推荐、问答、管理看板（stats/jobs/retry/experiments）。语义检索需真实 embedding（BGE-M3）；无 provider → 501。
 4. **索引已全量重建**：从 `topic_active_release` 指向的发布全量重建，当前 `index_status=READY`；
    317/318 集 INDEXED（1 集 FAILED），ES 别名 `episode_index`/`segment_index` 指向 `*_v1` 实体索引。
-5. **前端已包含于 `apps/web`**（Vue3 + Vite + TS + Pinia），8 页面（首页/搜索/全部集/发现/单集/知识探索/播放清单/数据中心）。
+5. **前端已包含于 `apps/web`**（Vue3 + Vite + TS + Pinia），7 页面（首页/搜索/全部单集/发现播客/单集详情/知识探索/数据中心）。
 6. **Spark 离线任务**：`topic_clustering`/`index_builder`/`topic_publication` 已实现；`trend_analysis`/`recommendation_features`/`clean_transcripts` 仍为骨架（趋势指标/推荐特征需业务决策与用户行为数据）。
 7. **LLM**：DeepSeek 已接入（QA 答案 + 观点 summary 真实生成）；`claims` 抽取仍为规则式（Analyzer 边界）。
 

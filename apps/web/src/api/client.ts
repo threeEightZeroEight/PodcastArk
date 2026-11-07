@@ -11,7 +11,6 @@ import type {
   GraphData,
   JobListResponse,
   OpinionResponse,
-  PlaylistResponse,
   QAResponse,
   RecommendationResponse,
   SearchResponse,
@@ -124,15 +123,6 @@ export async function fetchTopicTrend(
 
 export async function fetchTopicOpinions(topicId: string, proposition: string): Promise<OpinionResponse> {
   const { data } = await http.get(`/topics/${encodeURIComponent(topicId)}/opinions`, { params: { proposition } });
-  return data;
-}
-
-export async function generatePlaylist(payload: {
-  goal: string;
-  duration_min: number;
-  preferences?: string[];
-}): Promise<PlaylistResponse> {
-  const { data } = await http.post("/playlists/generate", payload);
   return data;
 }
 

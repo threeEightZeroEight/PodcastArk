@@ -181,31 +181,6 @@ export interface OpinionResponse {
   stances: StanceGroup[];
 }
 
-// --- 播放清单 ---
-
-export interface PlaylistGenerateRequest {
-  goal: string;
-  duration_min: number;
-  preferences: string[];
-}
-
-export interface PlaylistItem {
-  order: number;
-  segment_id: string;
-  episode_title: string;
-  start_ms: number;
-  end_ms: number;
-  summary: string;
-  reason: string;
-}
-
-export interface PlaylistResponse {
-  playlist_id: string;
-  title: string;
-  total_duration_min: number;
-  items: PlaylistItem[];
-}
-
 // --- 问答 ---
 
 export interface QARequest {

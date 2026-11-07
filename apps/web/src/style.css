@@ -103,11 +103,10 @@ table a:hover { text-decoration: underline; }
 .app-brand { display: flex; align-items: center; gap: 11px; min-height: 48px; margin: 0 9px 36px; font: 600 21px/1.3 var(--font-reading); letter-spacing: -.7px; }
 .app-brand > .app-icon { color: var(--accent); }
 .app-brand small { display: block; font-size: 13px; font-weight: 400; letter-spacing: .2px; margin-top: 4px; color: #c0cea7; }
-.primary-nav, .library-nav { display: grid; gap: 6px; }
-.primary-nav a, .library-nav a, .admin-link { display: flex; align-items: center; gap: 12px; min-height: 47px; border-radius: 8px; padding: 0 15px; font-size: 14px; color: #b6c2aa; }
-.primary-nav a:hover, .library-nav a:hover, .admin-link:hover { background: #25301c; }
-.primary-nav .router-link-active, .library-nav .router-link-active, .admin-link.router-link-active { background: #2c3a21; color: #e0f3b1; font-weight: 600; }
-.nav-label { font-size: 12px; color: #9bab8c; margin: 31px 15px 12px; }
+.primary-nav { display: grid; gap: 6px; }
+.primary-nav a, .admin-link { display: flex; align-items: center; gap: 12px; min-height: 47px; border-radius: 8px; padding: 0 15px; font-size: 14px; color: #b6c2aa; }
+.primary-nav a:hover, .admin-link:hover { background: #25301c; }
+.primary-nav .router-link-active, .admin-link.router-link-active { background: #2c3a21; color: #e0f3b1; font-weight: 600; }
 .sidebar-footer { margin-top: auto; padding-top: 25px; }
 .sidebar-note { padding: 20px 15px 13px; margin-bottom: 20px; border: 1px solid #39462d; border-radius: 10px; }
 .sidebar-note > .app-icon { color: #c4dca1; margin-bottom: 13px; }
@@ -139,10 +138,9 @@ table a:hover { text-decoration: underline; }
   :root { --sidebar-width: 76px; }
   .app-sidebar { align-items: center; padding-inline: 10px; }
   .app-brand { margin: 0 0 28px; }
-  .app-brand > span, .primary-nav span, .library-nav span, .admin-link span, .sidebar-note, .nav-label { display: none; }
-  .primary-nav, .library-nav { gap: 8px; }
-  .library-nav { margin-top: 25px; }
-  .primary-nav a, .library-nav a, .admin-link { width: 49px; justify-content: center; padding: 0; }
+  .app-brand > span, .primary-nav span, .admin-link span, .sidebar-note { display: none; }
+  .primary-nav { gap: 8px; }
+  .primary-nav a, .admin-link { width: 49px; justify-content: center; padding: 0; }
 }
 @media (max-width: 760px) {
   :root { --player-height: 124px; }

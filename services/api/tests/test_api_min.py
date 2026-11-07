@@ -313,32 +313,6 @@ def _hit(segment_id, start_ms, end_ms, text="hello"):
     }
 
 
-def test_playlist_generate_greedy(monkeypatch):
-    hits = [_hit("s1", 0, 60000), _hit("s2", 60000, 120000), _hit("s3", 120000, 180000)]
-    monkeypatch.setattr(api_main, "_open_search_client", lambda: _fake_search_client(hits))
-    monkeypatch.setattr(api_main, "_open_query_embedder", _fake_embedder)
-    body = TestClient(api_main.app).post(
-        "/playlists/generate", json={"goal": "python", "duration_min": 2}
-    ).json()
-    assert body["title"] == "python 播放清单" and body["playlist_id"]
-    assert body["total_duration_min"] == 2
-    assert [i["order"] for i in body["items"]] == [1, 2]
-    assert body["items"][0]["segment_id"] == "s1"
-
-
-def test_playlist_generate_validation(monkeypatch):
-    monkeypatch.setattr(api_main, "_open_search_client", lambda: _fake_search_client([]))
-    monkeypatch.setattr(api_main, "_open_query_embedder", _fake_embedder)
-    client = TestClient(api_main.app)
-    assert (
-        client.post("/playlists/generate", json={"goal": "", "duration_min": 5}).status_code
-        == 422
-    )
-    assert (
-        client.post("/playlists/generate", json={"goal": "x", "duration_min": 0}).status_code
-        == 422
-    )
-
 def test_recommendations_home_cold_start(tmp_path, monkeypatch):
     _prepare(tmp_path, monkeypatch)
     engine = create_engine(os.environ["DATABASE_URL"])

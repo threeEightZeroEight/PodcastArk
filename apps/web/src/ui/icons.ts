@@ -5,7 +5,6 @@ export const iconPaths = {
   compass: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0m-5-4-2.5 5.5L8 16l2.5-5.5Z",
   book: "M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3Zm9 2v15",
   library: "M4 4v16M9 4v16m5-15 6 14M2 21h20",
-  queue: "M4 5h16M4 10h16M4 15h9m4-1 5 4-5 4Z",
   settings: "M4 7h16M4 17h16M8 4v6m8 4v6",
   play: "m8 5 11 7-11 7Z",
   pause: "M7 5h3v14H7Zm7 0h3v14h-3Z",

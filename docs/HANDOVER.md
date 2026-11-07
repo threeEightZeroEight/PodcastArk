@@ -146,7 +146,6 @@ npx elasticdump --input=./episode_index.json --output=http://localhost:9200/epis
 | `/topics/{id}/graph` | GET | 主题图谱（`depth`） | MySQL |
 | `/topics/{id}/trend` | GET | 主题趋势（`range`=week/month/year） | MySQL |
 | `/topics/{id}/opinions` | GET | 观点对比（按 stance 分组） | MySQL（LLM 供 summary） |
-| `/playlists/generate` | POST | 生成播放清单（`goal`,`duration_min`） | ES + embedding |
 | `/qa/ask` | POST | 有来源问答（`question`,`top_k`） | ES + embedding（+LLM） |
 | `/admin/stats` | GET | 数据中心统计 | MySQL + ES |
 | `/admin/jobs` | GET | 任务列表（`status`,`page`） | MySQL |
@@ -175,8 +174,8 @@ apps/web/
     api/types.ts         # 契约 TS 类型
     router/index.ts      # 8 路由
     stores/player.ts     # 全局播放器状态（Pinia）
-    components/          # 13 个组件（PlayerBar/SegmentCard/KnowledgeGraph/TrendChart/...）
-    views/               # 8 页面（Home/Search/Episodes/Discovery/Episode/Explore/Playlist/Admin）
+    components/          # 页面组件（PlayerBar/SegmentCard/KnowledgeGraph/TrendChart/...）
+    views/               # 7 页面（Home/Search/Episodes/Discovery/Episode/Explore/Admin）
   vite.config.ts         # /api 代理 + 端口
   Dockerfile / nginx.conf# 生产镜像（nginx 反代 /api → api:8000）
 ```
@@ -191,7 +190,7 @@ npm run dev            # http://localhost:5173，/api 代理到后端 :8000
 ```
 
 - 页面路由：`/home`、`/search`、`/episodes`（全部集）、`/discover`（发现）、`/episode/:id`、
-  `/explore`（知识探索）、`/playlist/:id`、`/admin/dashboard`（数据中心）。
+  `/explore`（知识探索）、`/admin/dashboard`（数据中心）。
 - 改写建议：保持 `api/client.ts` 与 `types.ts` 对齐契约；页面只管展示与交互，不直接改后端。
 
 ---
@@ -283,7 +282,7 @@ bash scripts/start_dev.sh up -d
 
 | 限制 | 说明 / 处理 |
 | --- | --- |
-| **前端无用户体系** | 没有 `users` 表/JWT 鉴权，收藏、关注、社区、播放清单持久化均未实现；原型图中的这些功能不可直接做。 |
+| **前端无用户体系** | 没有 `users` 表/JWT 鉴权，收藏、关注和社区均未实现。 |
 | **容器内语义检索依赖宿主 venv** | 镜像未装 torch/sentence-transformers（在线构建超时），api/worker 通过挂载宿主的 `site-packages` 到 `/opt/hostsite` 并提供 `PYTHONPATH` 才能加载 BGE-M3；还需 `HF_HUB_OFFLINE=1` / `TRANSFORMERS_OFFLINE=1`。换机器时要同步准备 venv 或改镜像。 |
 | **Analyzer 为规则式** | 词袋哈希向量 + 规则 claims + 抽取式摘要；未配置 `EMBEDDING_PROVIDER=bge-m3` 时语义检索返回 501。 |
 | **索引为全量** | 已从 `active_release` 全量重建，`index_status=READY`；但 1 集 `FAILED`、317 文档，与 318 集总数存在 1 集差额。 |

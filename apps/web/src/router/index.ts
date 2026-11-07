@@ -8,7 +8,7 @@ const routes = [
   { path: "/discover", name: "discover", component: () => import("../views/DiscoveryView.vue") },
   { path: "/episode/:id", name: "episode", component: () => import("../views/EpisodeView.vue") },
   { path: "/explore", name: "explore", component: () => import("../views/ExploreView.vue") },
-  { path: "/playlist/:id", name: "playlist", component: () => import("../views/PlaylistView.vue") },
+  { path: "/playlist/:pathMatch(.*)*", redirect: "/home" },
   {
     path: "/admin/dashboard",
     name: "admin",

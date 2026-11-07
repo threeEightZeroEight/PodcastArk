@@ -305,34 +305,6 @@ class OpinionResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# 播放清单
-# ---------------------------------------------------------------------------
-
-
-class PlaylistGenerateRequest(BaseModel):
-    goal: str
-    duration_min: int = Field(gt=0)
-    preferences: List[str] = Field(default_factory=list)
-
-
-class PlaylistItem(BaseModel):
-    order: int = Field(ge=1)
-    segment_id: str
-    episode_title: str
-    start_ms: int
-    end_ms: int
-    summary: str
-    reason: str
-
-
-class PlaylistResponse(BaseModel):
-    playlist_id: str
-    title: str
-    total_duration_min: int = Field(ge=0)
-    items: List[PlaylistItem] = Field(default_factory=list)
-
-
-# ---------------------------------------------------------------------------
 # 智能问答
 # ---------------------------------------------------------------------------
 

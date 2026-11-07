@@ -13,7 +13,6 @@ tags:
   - name: recommendations
   - name: episodes
   - name: topics
-  - name: playlists
   - name: qa
   - name: admin
 
@@ -265,22 +264,6 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/OpinionResponse" }
-
-  /playlists/generate:
-    post:
-      tags: [playlists]
-      summary: 生成播放清单
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/PlaylistGenerateRequest" }
-      responses:
-        "200":
-          description: 播放清单
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/PlaylistResponse" }
 
   /qa/ask:
     post:
@@ -622,39 +605,6 @@ components:
         stances:
           type: array
           items: { $ref: "#/components/schemas/StanceGroup" }
-
-    PlaylistGenerateRequest:
-      type: object
-      required: [goal, duration_min]
-      properties:
-        goal: { type: string }
-        duration_min: { type: integer, minimum: 1 }
-        preferences:
-          type: array
-          items: { type: string }
-
-    PlaylistItem:
-      type: object
-      required: [order, segment_id, episode_title, start_ms, end_ms, summary, reason]
-      properties:
-        order: { type: integer }
-        segment_id: { type: string }
-        episode_title: { type: string }
-        start_ms: { type: integer }
-        end_ms: { type: integer }
-        summary: { type: string }
-        reason: { type: string }
-
-    PlaylistResponse:
-      type: object
-      required: [playlist_id, title, total_duration_min, items]
-      properties:
-        playlist_id: { type: string }
-        title: { type: string }
-        total_duration_min: { type: integer }
-        items:
-          type: array
-          items: { $ref: "#/components/schemas/PlaylistItem" }
 
     QARequest:
       type: object

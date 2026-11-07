@@ -293,7 +293,6 @@ podcastark/
 | 推荐 | `GET /recommendations/home?user_id` |
 | 单集 | `GET /episodes/{id}`, `GET /episodes/{id}/transcript` |
 | 知识探索 | `GET /topics/{id}/graph?depth`, `GET /topics/{id}/trend?range`, `GET /topics/{id}/opinions` |
-| 播放清单 | `POST /playlists/generate` |
 | 问答 | `POST /qa/ask` |
 | 后台 | `GET /admin/stats`, `GET /admin/jobs`, `POST /admin/jobs/{id}/retry`, `GET /admin/experiments/search?experiment_id=` |
 
@@ -360,9 +359,8 @@ spec 6.2 语义窗口（20–60s，重叠 2s）；`segment_id = f"{episode_id}_s
 - 聚合：按 stance 分组，LLM 生成 `summary`。
 - `insufficient_evidence=true, reason=INSUFFICIENT_CLAIMS` 当有效 claims（confidence≥0.5）< 2。
 
-### 7.5 播放清单与问答
+### 7.5 问答
 
-- 播放清单：语义检索 + 贪心拼时长，每段 summary/reason。
 - 问答：RAG → `answer_with_citations` → citations。
 - `confidence = 0.4·检索分均值 + 0.4·引用覆盖率 + 0.2·证据充足度`。
 - **`insufficient_evidence_reason` 优先级**：`NO_CITATIONS > LOW_CONFIDENCE`。
@@ -379,7 +377,6 @@ spec 6.2 语义窗口（20–60s，重叠 2s）；`segment_id = f"{episode_id}_s
 | 搜索页 | `/search` | `/search` |
 | 单集详情 | `/episode/:id` | `/episodes/:id`, `/episodes/:id/transcript` |
 | 知识探索 | `/explore` | `/topics/:id/graph\|trend\|opinions` |
-| 播放清单 | `/playlist/:id` | `/playlists/generate` |
 | 数据中心 | `/admin/dashboard` | `/admin/stats`, `/admin/jobs` |
 
 - **跳转统一走 `jump_url`**：解析出 `episode_id`+`t`，`player.seekTo(t)`+`play()`+`highlight(segment_id)`，不各自拼 URL。
