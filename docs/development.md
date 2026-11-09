@@ -59,7 +59,7 @@ uv sync --frozen            # 严格按 uv.lock 安装
 # 1) 建库（一次）
 mysql -h 127.0.0.1 -u <user> -p -e "CREATE DATABASE podcastark CHARACTER SET utf8mb4;"
 # 2) 迁移（须在 services/api 目录）
-cd services/api && uv run alembic upgrade head      # → 0006_topic_releases
+cd services/api && uv run alembic upgrade head      # → 0007_topic_domain
 uv run alembic current
 ```
 
@@ -153,10 +153,10 @@ uv run python scripts/verify_e2e.py --api-url http://127.0.0.1:8000
 ```
 输出示例（本机已验证）：
 ```
-MySQL + 迁移    PASS  db=podcastark migration=0006_topic_releases
+MySQL + 迁移    PASS  db=podcastark migration=0007_topic_domain
 Kafka          PASS  connected（topics=4）
-Elasticsearch  PASS  version=9.5.1 health=green docs={'episode_index': 1, 'segment_index': 17}
-API + 已处理 episode PASS  health=ok segments=17 active_release=e2e-realpython-1 first_topic_ids=['7fc74b3f08846ac8'] search[q='Welcome']=1hits
+Elasticsearch  PASS  version=9.5.1 health=yellow(单节点) docs={'episode_index': 366, 'segment_index': 373037}
+API + 已处理 episode PASS  health=ok active_release=auto-20261108 search[q='Welcome']>0hits
 RESULT=ALL_PASS
 ```
 
@@ -197,8 +197,9 @@ RESULT=ALL_PASS
 1. **Analyzer 为规则式**（词袋哈希向量 + 规则 claims + 抽取式摘要）——**非语义模型**；`claims` 依赖线索词，可能为 0。
 2. **Spark 数据管道**在 Windows 经 SQLAlchemy 桥接（无 winutils）；KMeans 仍为 MLlib 真实计算。
 3. **API 契约**（`openapi.yaml`）：搜索三模式、单集元数据/转写、主题图谱·趋势·观点、推荐、问答、管理看板（stats/jobs/retry/experiments）。语义检索需真实 embedding（BGE-M3）；无 provider → 501。
-4. **索引已全量重建**：从 `topic_active_release` 指向的发布全量重建，当前 `index_status=READY`；
-   317/318 集 INDEXED（1 集 FAILED），ES 别名 `episode_index`/`segment_index` 指向 `*_v1` 实体索引。
+4. **索引已全量重建**：从 `topic_active_release` 指向的发布全量重建，当前 `active_release=auto-20261108`、`index_status=READY`；
+   **366/367 集 INDEXED**（仅 Real Python 1 集 FAILED）、**373,037 段**；ES 别名 `episode_index`/`segment_index` 指向 `*_v1` 实体索引。
+   播客按 `podcasts.category` 分为 technology / health / film / literature；主题 44 个（20/8/8/8）。
 5. **前端已包含于 `apps/web`**（Vue3 + Vite + TS + Pinia），7 页面（首页/搜索/全部单集/发现播客/单集详情/知识探索/数据中心）。
 6. **Spark 离线任务**：`topic_clustering`/`index_builder`/`topic_publication` 已实现；`trend_analysis`/`recommendation_features`/`clean_transcripts` 仍为骨架（趋势指标/推荐特征需业务决策与用户行为数据）。
 7. **LLM**：DeepSeek 已接入（QA 答案 + 观点 summary 真实生成）；`claims` 抽取仍为规则式（Analyzer 边界）。
@@ -207,7 +208,7 @@ RESULT=ALL_PASS
 
 - [ ] `uv sync --frozen` 成功（Python 3.12）
 - [ ] Java 17/21 就绪（Spark）
-- [ ] MySQL 建库 + `alembic upgrade head` → `0006_topic_releases`
+- [ ] MySQL 建库 + `alembic upgrade head` → `0007_topic_domain`
 - [ ] Kafka 启动（9092）
 - [ ] ES 9.5.1 启动（9200，green）+ IK 插件（中文分词）
 - [ ] `.env` 填 `DATABASE_URL` / `KAFKA_BOOTSTRAP` / `ES_URL`（**不提交**）

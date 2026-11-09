@@ -15,7 +15,8 @@
 | 只做前端改写，数据已由上一手导出 | 路径 B | ❌ |
 
 本仓库当前交付状态：数据管线已跑完、索引 `READY`，交接人默认走**路径 B**，仅需导入
-`data/export/` 下三份数据并启动只读 api + `apps/web`。
+`data/export/` 下 SQL、两份 ES NDJSON、两份 mapping 与 SHA256 校验文件，并启动只读 api + `apps/web`。
+也可直接交付 `podcastark-handover-20261109.tar.gz`（1.5 GB，内含全部文件）。
 
 ---
 
@@ -40,8 +41,14 @@
 [wsl2]
 memory=8GB
 swap=6GB
+networkingMode=mirrored
+autoProxy=true
+
+[experimental]
 autoMemoryReclaim=gradual
 ```
+
+> 若宿主使用 `127.0.0.1` 本地代理，必须用 `networkingMode=mirrored` + `autoProxy=true`，否则 WSL NAT 模式无法访问 Windows localhost 代理（表现为 `curl` 返回 000、音频下载 `Errno 113`）。
 
 > 本项目曾因 WSL 自启多个高占用服务 + 分配 10 GB 内存，导致 Windows 内存 96% 反复断电。
 > 若宿主机器也自动启动了 `rc-local.service` 等自启脚本，建议在 WSL 内执行：
@@ -178,15 +185,18 @@ mysql -h 127.0.0.1 -P 3306 -u <user> -p podcastark < data/export/podcastark.sql
 docker exec -i <mysql容器> mysql -u<user> -p<pass> podcastark < data/export/podcastark.sql
 ```
 
-> dump 已含表结构与 `alembic_version = 0006_topic_releases`，导入后**无需** `alembic upgrade`。
+> dump 已含表结构与 `alembic_version = 0007_topic_domain`，导入后**无需** `alembic upgrade`。
+> 当前 dump 约 **1.8 GB（1,932,484,726 bytes）**，含 366 集 / 373,037 段。
 
 ### 2.3 导入 Elasticsearch
 
 前置：ES **9.5.1** 已安装 **IK 9.5.1** 插件。
 
 ```bash
-# 1) 先按 mapping 建实体索引（mapping 见 services/worker/search_index.py）
-#    索引名用 _v1 后缀，例如 episode_index_v1 / segment_index_v1。
+# 1) 先按导出 mapping 建实体索引（不要手写 mapping）
+#    data/export/episode_index_v1.mapping.json
+#    data/export/segment_index_v1.mapping.json
+#    若用 curl：PUT /episode_index_v1 与 PUT /segment_index_v1，body 为对应 mapping 文件。
 
 # 2) elasticdump 灌数据
 npx --yes elasticdump --input=./data/export/episode_index.json \
@@ -203,8 +213,8 @@ curl -X POST "http://127.0.0.1:9200/_aliases" -H 'Content-Type: application/json
 }'
 
 # 4) 校验
-curl "http://127.0.0.1:9200/episode_index/_count"   # 期望 317
-curl "http://127.0.0.1:9200/segment_index/_count"   # 期望 268880
+curl "http://127.0.0.1:9200/episode_index/_count"   # 期望 366
+curl "http://127.0.0.1:9200/segment_index/_count"   # 期望 373037
 ```
 
 > ⚠️ `episode_index` / `segment_index` 是**别名**，不是实体索引。若先建了同名实体索引，
@@ -288,6 +298,8 @@ uv run python scripts/verify_e2e.py --api-url http://127.0.0.1:8000
 | ES 集群 `yellow` | 单节点副本未分配 | `PUT /<index>/_settings {"index":{"number_of_replicas":0}}` |
 | BGE-M3 加载失败 / 维度不符 | 模型缓存不完整或容器无 `/opt/hostsite` | 补齐 `data/models/embeddings`，修正 venv 挂载 |
 | 容器重建后代码回退 | `docker cp` 的改动被覆盖 | 重新 `build` 镜像或重新 `cp` |
+| `elasticdump` 返回 502 | 系统代理把 localhost:9200 也转发 | 先 `export NO_PROXY=localhost,127.0.0.1`（导出脚本已内置） |
+| WSL 内 `curl` 返回 000 / 音频 `Errno 113` | WSL NAT 无法访问 Windows localhost 代理 | `.wslconfig` 设 `networkingMode=mirrored` + `autoProxy=true` 后 `wsl --shutdown` |
 | 中文字段乱码 | 连接非 utf8mb4 | 确认库表与连接串均为 `utf8mb4` |
 
 更完整的开发期排查见 [`development.md`](development.md) §7。

@@ -15,7 +15,7 @@ python scripts/check_handover.py podcastark-handover --require-vectors
 
 检查包含 SHA256、NDJSON 格式、重复 ID、片段与单集的关联、时间戳、1024 维有限非零向量覆盖率及 mapping。SQL 按二进制块扫描文件头、建表语句、迁移版本和已支持格式的向量元数据，不解析整个 SQL，也不把整个 dump 放进内存。`embedding_metadata.records_matched` 是扫描匹配数量，不是连接数据库执行 `COUNT(*)` 的结果；扫描不验证 BLOB 内容。
 
-本次交接的 317 条单集、268,880 条片段来自一个 podcast。ES JSON 没有 `text_vector`，而 SQL 包含 `BAAI/bge-m3`、1024 维的段落向量。默认检查把缺少向量报告为提示，明确该 JSON 只能完整恢复 keyword 检索；`--require-vectors` 将其视为错误。文件校验成功也不能证明线上服务已恢复。
+本次交接的 **366 条单集、373,037 条片段**来自 **10 个播客 / 4 个领域**（technology、health、film、literature）。ES JSON 没有 `text_vector`，而 SQL 包含 `BAAI/bge-m3`、1024 维的段落向量。默认检查把缺少向量报告为提示，明确该 JSON 只能完整恢复 keyword 检索；`--require-vectors` 将其视为错误。文件校验成功也不能证明线上服务已恢复。
 
 ## 保持原始字节导入 MySQL
 
@@ -54,7 +54,7 @@ with Path("podcastark-handover/podcastark.sql").open("rb") as dump:
 '@ | python -
 ```
 
-这份 dump 已含表结构和 `alembic_version=0006_topic_releases`。恢复完这份备份无需重复执行相同迁移；后续代码新增迁移时另按项目流程升级。
+这份 dump 已含表结构和 `alembic_version=0007_topic_domain`。恢复完这份备份无需重复执行相同迁移；后续代码新增迁移时另按项目流程升级。
 
 ## 从 MySQL 恢复完整搜索索引
 
@@ -68,4 +68,4 @@ $env:ES_URL = 'http://127.0.0.1:9200'
 
 连接目标应为本次专用恢复环境；重建会写 ES 和当前 release 的索引状态。该入口虽复用 `jobs/spark/index_builder.py`，实际运行的是纯 Python 重建函数，不需要启动 Spark，也不重新转写或生成文档向量。当前导出使用的 mapping 需要 IK，交接环境使用仓库 dev 配置中的 ES/IK 版本。
 
-重建后分别验证单集/片段文档数量、`text_vector` 的存在数量以及 `keyword`、`semantic`、`hybrid` 查询；只验证文档总数不够。API 的语义查询还须安装 embedding 依赖并加载 `BAAI/bge-m3`，不能以规则哈希模型替代。当前语料只有一个 podcast，只能验证跨集，跨播客验收需要上游补充其他来源。
+重建后分别验证单集/片段文档数量（366 / 373,037）、`text_vector` 的存在数量以及 `keyword`、`semantic`、`hybrid` 查询；只验证文档总数不够。API 的语义查询还须安装 embedding 依赖并加载 `BAAI/bge-m3`，不能以规则哈希模型替代。当前语料覆盖 10 个播客 / 4 个领域，可验证跨播客与跨领域检索。
