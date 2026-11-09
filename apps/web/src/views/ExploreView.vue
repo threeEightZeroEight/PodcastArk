@@ -20,7 +20,8 @@ const router = useRouter();
 const route = useRoute();
 const topicId = computed(() => {
   const topic = route.query.topic;
-  return typeof topic === "string" && topic ? topic : (topics.value[0]?.id ?? "");
+  if (typeof topic === "string" && topic && topics.value.some((item) => item.id === topic)) return topic;
+  return topics.value[0]?.id ?? "";
 });
 let topicRequest = 0;
 let opinionRequest = 0;
@@ -69,10 +70,8 @@ async function loadCatalog() {
   try {
     const result = await fetchTopics(0, domain.value || undefined);
     topics.value = result.items;
-    const current = typeof route.query.topic === "string" ? route.query.topic : "";
-    if (!topics.value.some((item) => item.id === current) && topics.value[0]) {
-      selectTopic(topics.value[0].id);
-    }
+    // 默认选中第一个主题，但不能改写 URL；显式选择才由 selectTopic 写 query。
+    // 若目录加载完成时用户已经切到其他页面（如 /discover），也不要跳回 /explore。
   } catch (cause) { error.value = errorMessage(cause); }
   finally { catalogLoading.value = false; }
 }
