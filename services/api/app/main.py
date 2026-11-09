@@ -128,6 +128,7 @@ def health() -> Dict:
 def list_episodes(
     podcast_id: Optional[str] = None,
     status: Optional[str] = None,
+    category: Optional[str] = None,
     limit: int = 50,
     offset: int = 0,
 ) -> Dict:
@@ -146,17 +147,20 @@ def list_episodes(
             if status:
                 filters.append("e.status = :s")
                 params["s"] = status
+            if category:
+                filters.append("p.category = :c")
+                params["c"] = category
             if filters:
                 where = " WHERE " + " AND ".join(filters)
             total = session.execute(
-                text("SELECT COUNT(*) FROM episodes e" + where),
-                {k: v for k, v in params.items() if k in ("p", "s")},
+                text("SELECT COUNT(*) FROM episodes e JOIN podcasts p ON p.id = e.podcast_id" + where),
+                {k: v for k, v in params.items() if k in ("p", "s", "c")},
             ).scalar()
             rows = session.execute(
                 text(
                     "SELECT e.id, e.podcast_id, e.title, e.status, e.duration_sec, "
-                    "e.published_at, (e.summary IS NOT NULL) AS has_summary "
-                    "FROM episodes e"
+                    "e.published_at, p.category, (e.summary IS NOT NULL) AS has_summary "
+                    "FROM episodes e JOIN podcasts p ON p.id = e.podcast_id"
                     + where
                     + " ORDER BY e.published_at DESC, e.id LIMIT :limit OFFSET :offset"
                 ),
@@ -232,23 +236,34 @@ def episode_segments(episode_id: str, limit: int = 50, offset: int = 0) -> Dict:
 
 
 @app.get("/podcasts")
-def list_podcasts(limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0)) -> Dict:
+def list_podcasts(
+    category: Optional[str] = None,
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> Dict:
     session_factory, engine = _open()
     try:
         with session_factory() as session:
-            total = int(session.execute(text("SELECT COUNT(*) FROM podcasts")).scalar() or 0)
+            where = " WHERE p.category = :c" if category else ""
+            count_params: Dict[str, object] = {"c": category} if category else {}
+            total = int(session.execute(text("SELECT COUNT(*) FROM podcasts p" + where), count_params).scalar() or 0)
             rows = session.execute(text(
-                "SELECT p.id, p.title AS name, COUNT(e.id) AS episode_count "
-                "FROM podcasts p LEFT JOIN episodes e ON e.podcast_id = p.id "
-                "GROUP BY p.id, p.title ORDER BY p.title, p.id LIMIT :limit OFFSET :offset"
-            ), {"limit": limit, "offset": offset}).fetchall()
+                "SELECT p.id, p.title AS name, p.category, COUNT(e.id) AS episode_count "
+                "FROM podcasts p LEFT JOIN episodes e ON e.podcast_id = p.id"
+                + where
+                + " GROUP BY p.id, p.title, p.category ORDER BY p.title, p.id LIMIT :limit OFFSET :offset"
+            ), {"limit": limit, "offset": offset, **count_params}).fetchall()
         return {"items": [dict(row._mapping) for row in rows], "total": total, "limit": limit, "offset": offset}
     finally:
         engine.dispose()
 
 
 @app.get("/topics")
-def list_topics(limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0)) -> Dict:
+def list_topics(
+    category: Optional[str] = None,
+    limit: int = Query(100, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> Dict:
     """Browse only the published topic release, with actual segment counts."""
     session_factory, engine = _open()
     try:
@@ -256,13 +271,19 @@ def list_topics(limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge
             release = session.execute(text("SELECT release_id FROM topic_active_release WHERE id='current'")).scalar()
             if not release:
                 return {"items": [], "total": 0, "limit": limit, "offset": offset, "release_id": None}
-            total = int(session.execute(text("SELECT COUNT(*) FROM topics WHERE release_id = :r"), {"r": release}).scalar() or 0)
+            filters = " WHERE t.release_id = :r"
+            params: Dict[str, object] = {"r": release}
+            if category:
+                filters += " AND t.domain = :d"
+                params["d"] = category
+            total = int(session.execute(text("SELECT COUNT(*) FROM topics t" + filters), params).scalar() or 0)
             rows = session.execute(text(
-                "SELECT t.id, t.name, COUNT(st.segment_id) AS segment_count "
-                "FROM topics t LEFT JOIN segment_topics st ON st.topic_id = t.id AND st.release_id = :r "
-                "WHERE t.release_id = :r GROUP BY t.id, t.name "
+                "SELECT t.id, t.name, t.domain, COUNT(st.segment_id) AS segment_count "
+                "FROM topics t LEFT JOIN segment_topics st ON st.topic_id = t.id AND st.release_id = :r"
+                + filters
+                + " GROUP BY t.id, t.name, t.domain "
                 "ORDER BY COUNT(st.segment_id) DESC, t.name, t.id LIMIT :limit OFFSET :offset"
-            ), {"r": release, "limit": limit, "offset": offset}).fetchall()
+            ), {**params, "limit": limit, "offset": offset}).fetchall()
         return {"items": [dict(row._mapping) for row in rows], "total": total, "limit": limit, "offset": offset, "release_id": release}
     finally:
         engine.dispose()
@@ -984,21 +1005,65 @@ def recommendations_home(
     user_id: Optional[str] = None,
     limit: int = 10,
     interests: Optional[List[str]] = Query(None),
+    recent_searches: Optional[List[str]] = Query(None),
+    recent_episode_ids: Optional[List[str]] = Query(None),
 ) -> Dict:
-    """Interest-driven segment recommendations or explicitly marked cold start.
+    """Recommend from explicit interests + anonymous recent search/listen signals.
 
-    No user interaction table exists yet. user_id alone does not imply
-    personalization. The optional interests query uses the *same* BGE-M3
-    vector space as segment search; absent interests fall back to latest.
+    Browser-local history is passed in by the client (no account, no server-side
+    user profile). The same BGE-M3 vector space as segment search is used; a
+    recent episode contributes its title/summary as query text and is excluded
+    from its own results. With no signals, fall back to latest indexed episodes.
     """
     limit = max(1, min(limit, 50))
-    if interests is not None:
+    labels: List[str] = []
+    if interests:
         try:
             labels = normalize_interests(interests)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        query = "；".join(labels)
-        vector = _open_query_embedder().embed_queries([query])[0]
+
+    search_labels: List[str] = []
+    if recent_searches:
+        for value in recent_searches:
+            label_text = (value or "").strip()
+            if label_text and len(label_text) <= 100 and label_text.casefold() not in {x.casefold() for x in search_labels}:
+                search_labels.append(label_text)
+        search_labels = search_labels[:5]
+
+    seed_ids = [value for value in (recent_episode_ids or []) if value][:3]
+    recent_titles: List[str] = []
+    recent_text: List[str] = []
+    if seed_ids:
+        session_factory, engine = _open()
+        try:
+            with session_factory() as session:
+                rows = session.execute(
+                    text(
+                        "SELECT id, title, summary FROM episodes WHERE id IN :ids"
+                    ).bindparams(bindparam("ids", expanding=True)),
+                    {"ids": seed_ids},
+                ).fetchall()
+        finally:
+            engine.dispose()
+        by_id = {row.id: row for row in rows}
+        for seed_id in seed_ids:
+            row = by_id.get(seed_id)
+            if row is None:
+                continue
+            if row.title:
+                recent_titles.append(str(row.title))
+                recent_text.append(str(row.title))
+            if row.summary:
+                recent_text.append(str(row.summary)[:200])
+
+    query_parts = labels + search_labels + recent_text
+    if query_parts:
+        query = "；".join(query_parts)
+        try:
+            vector = _open_query_embedder().embed_queries([query])[0]
+        except AnalyzerError as exc:
+            raise HTTPException(status_code=503, detail=f"embedding 不可用：{exc}") from exc
         client = _open_search_client()
         try:
             result = parse_search_response(
@@ -1012,12 +1077,17 @@ def recommendations_home(
             )
         except SearchIndexError as exc:
             raise HTTPException(status_code=503, detail=f"推荐索引不可用：{exc}") from exc
-        except AnalyzerError as exc:
-            raise HTTPException(status_code=503, detail=f"embedding 不可用：{exc}") from exc
-        items = recommendation_items(result["items"], labels, limit)
+        items = recommendation_items(
+            result["items"],
+            labels,
+            limit,
+            exclude_episode_ids=set(seed_ids),
+            recent_titles=recent_titles,
+            recent_searches=search_labels,
+        )
         return {"sections": [{
             "type": "INTEREST_MATCH",
-            "title": "与你的兴趣相关的播客片段",
+            "title": "根据你的兴趣与最近记录",
             "items": items,
         }]}
 

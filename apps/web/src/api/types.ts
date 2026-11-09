@@ -3,6 +3,8 @@
 export interface TopicRef {
   id: string;
   name: string;
+  domain?: string | null;
+  category?: string | null;
 }
 
 export interface CatalogResponse {
@@ -119,6 +121,7 @@ export interface EpisodeListItem {
   duration_sec?: number | null;
   published_at?: string | null;
   has_summary: number;
+  category?: string | null;
 }
 
 export interface EpisodeListResponse {

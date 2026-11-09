@@ -26,7 +26,9 @@ logger = logging.getLogger("podcastark.worker")
 class RuntimeConfig:
     idle_interval_seconds: float = 2.0
     stale_scan_interval_seconds: float = 60.0
-    staleness_seconds: float = 3600.0
+    # 长节目（3 小时以上）在 CPU Whisper 下可能超过 1 小时；1 小时会被
+    # stale 回收误判为僵尸任务，导致同一集反复重转。默认放宽到 4 小时。
+    staleness_seconds: float = 14400.0
     error_backoff_seconds: float = 5.0
     collect_interval_seconds: float = 900.0
     max_retries: int = jobs.MAX_RETRIES

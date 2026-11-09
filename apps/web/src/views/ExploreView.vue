@@ -11,6 +11,7 @@ import type { GraphData, OpinionResponse, TrendResponse, TopicRef } from "../api
 
 const topics = ref<TopicRef[]>([]);
 const catalogLoading = ref(true);
+const domain = ref("");
 const proposition = ref("");
 const opinionLoading = ref(false);
 const opinionError = ref("");
@@ -62,13 +63,24 @@ async function reloadTrend() {
 }
 
 function selectTopic(id: string) { void router.push({ path: "/explore", query: { topic: id } }); }
-watch(topicId, (id) => { if (id) void load(id); }, { immediate: true });
-onMounted(async () => {
+
+async function loadCatalog() {
+  catalogLoading.value = true;
   try {
-    const result = await fetchTopics();
+    const result = await fetchTopics(0, domain.value || undefined);
     topics.value = result.items;
+    const current = typeof route.query.topic === "string" ? route.query.topic : "";
+    if (!topics.value.some((item) => item.id === current) && topics.value[0]) {
+      selectTopic(topics.value[0].id);
+    }
   } catch (cause) { error.value = errorMessage(cause); }
   finally { catalogLoading.value = false; }
+}
+
+watch(domain, () => { void loadCatalog(); });
+watch(topicId, (id) => { if (id) void load(id); }, { immediate: true });
+onMounted(async () => {
+  await loadCatalog();
 });
 
 async function compare() {
@@ -96,6 +108,13 @@ async function compare() {
   <div class="explore-view">
     <header class="page-heading"><div><h1>让观点相遇，让原文说话。</h1><p>沿着主题发现关联，围绕一个明确命题比较证据。</p></div><AppIcon name="compass" :size="31" /></header>
     <div class="card row explore-controls">
+      <label>领域 <select v-model="domain" aria-label="选择领域">
+        <option value="">全部领域</option>
+        <option value="technology">技术</option>
+        <option value="health">健康</option>
+        <option value="film">影视</option>
+        <option value="literature">文学</option>
+      </select></label>
       <label>主题 <select :value="topicId" aria-label="选择主题" @change="selectTopic(($event.target as HTMLSelectElement).value)">
         <option value="" disabled>选择一个已发布主题</option>
         <option v-for="topic in topics" :key="topic.id" :value="topic.id">{{ topic.name }}</option>

@@ -314,7 +314,7 @@ def test_stale_scan_is_throttled_not_every_iteration(monkeypatch):
 
     assert runner.calls == 7
     assert len(captured) == 2  # 起始 1 次 + 5s 触发 1 次，而非每轮 7 次
-    assert all(value == 3600.0 for value in captured)  # 使用配置的 staleness 阈值
+    assert all(value == 14400.0 for value in captured)  # 使用配置的 staleness 阈值（长节目放宽）
 
 # ---- 采集调度钩子（OP-013）----
 
@@ -523,7 +523,7 @@ def test_runtime_config_from_env_uses_numeric_defaults():
     assert isinstance(cfg.idle_interval_seconds, float)
     assert cfg.idle_interval_seconds == 2.0
     assert cfg.stale_scan_interval_seconds == 60.0
-    assert cfg.staleness_seconds == 3600.0
+    assert cfg.staleness_seconds == 14400.0
     assert cfg.collect_interval_seconds == 900.0
     assert isinstance(cfg.max_retries, int)
     assert cfg.max_retries == jobs.MAX_RETRIES

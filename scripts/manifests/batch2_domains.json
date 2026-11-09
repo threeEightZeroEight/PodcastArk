@@ -1,0 +1,136 @@
+{
+  "batch": "batch2-domain-expansion",
+  "note": "第二批领域扩展：健康/影视/文学。只处理 episodes 中列出的单集，采集整个 feed 但不为未列出的单集建任务。",
+  "podcasts": [
+    {
+      "podcast_id": "health-carbon",
+      "category": "health",
+      "title": "碳基生物生存指南",
+      "rss_url": "https://feed.xyzfm.space/wyedwp8eyy3q",
+      "authorized": true,
+      "episodes": [
+        "【串台】透明质酸、肉毒杆菌、胶原蛋白：你真的知道自己在往脸上抹什么吗？",
+        "E34 标准医学已宣布无药可医，他却亲手治愈了自己的癌症 — 未来，医疗该走向何方？",
+        "E32 月经：不只“麻烦”的血流，而是横跨运动，免疫，饮食的女性生命体征",
+        "E23 当情绪过载，我们该如何理解焦虑，对抗焦虑，拥抱焦虑",
+        "E22 脑子里，血管里，心脏里都有微塑料的我们，还能好吗",
+        "E33 我们为什么总是如此疲惫"
+      ]
+    },
+    {
+      "podcast_id": "health-clinic",
+      "category": "health",
+      "title": "没问题诊所",
+      "rss_url": "https://feed.xyzfm.space/fay7tkx43t9t",
+      "authorized": true,
+      "episodes": [
+        "EP56 心脏突然狂跳150下？认识“心跳飙车”：什么是阵发性室上速？",
+        "EP54 你吃的每一口，是喂养炎症还是对抗炎症？功能医学的“吃”法来了",
+        "EP49 熬夜后视力模糊竟然确诊这种罕见病！高致残、高复发，容易盯上年轻女生",
+        "EP48 减肥容易反弹？是嘴馋还是脑子馋？瘦了之后怎么让体重“稳”下来？",
+        "EP41 冬天的我be like：情绪和身体都很“脆皮”",
+        "EP38 感冒普通，流感就不普通，换个马甲一样拿捏！"
+      ]
+    },
+    {
+      "podcast_id": "health-pineapple",
+      "category": "health",
+      "title": "菠萝健康派",
+      "rss_url": "https://feed.xyzfm.space/qe8egag9eycv",
+      "authorized": true,
+      "episodes": [
+        "岳华教授：“静悄悄的流行病”骨质疏松，可预防、可治疗！vol.127",
+        "赵晓刚教授：肺结节先别急着切！这几个判断很重要vol.124",
+        "虞先濬教授：关于胰腺癌，好多真相我不吐不快！vol.123",
+        "刘方奇教授：肠癌越来越年轻，确诊后先别急着手术！vol.122"
+      ]
+    },
+    {
+      "podcast_id": "film-corner",
+      "category": "film",
+      "title": "影迷的角落",
+      "rss_url": "https://www.ximalaya.com/album/41421414.xml",
+      "authorized": true,
+      "episodes": [
+        "《踮起脚尖》：人，总会害怕和自己不一样的人-影迷的角落Vol.177",
+        "《夜王》：终究还是错付了！-影迷的角落Vol.176",
+        "《奥德赛》：时间、命运与归途，把荷马交给诺兰-影迷的角落Vol.173",
+        "《欢迎来龙餐馆》：年度最佳，不输药神-影迷的角落Vol.172",
+        "《八仙！》：瞒天过海，没显神通-影迷的角落Vol.169",
+        "《痴迷》&《特立独行》-影迷的角落Vol.167"
+      ]
+    },
+    {
+      "podcast_id": "film-galaxy",
+      "category": "film",
+      "title": "银河影评",
+      "rss_url": "https://feed.xyzfm.space/pg4g6klycd6e",
+      "authorized": true,
+      "episodes": [
+        "Ep155 恐怖片正在变成文艺片？惊喜的浪潮正在路上！",
+        "Ep154 在类型狂欢里重新凝视边缘—从金知云大师课到粗粝生猛的青年电影",
+        "Ep152 在海浪电影周观《杀死比尔：血色全传》—极致的视听体验（附海浪观影漫谈）",
+        "Ep149 由《奥德赛》回溯诺兰：从叙事游戏到反思史诗的作者之路",
+        "Ep147《欢迎来龙餐馆》：朴素的人道主义，文牧野的显著进步",
+        "Ep144《八仙！》：大融合虽好，可不要贪杯哦"
+      ]
+    },
+    {
+      "podcast_id": "film-debate",
+      "category": "film",
+      "title": "电影巨辩",
+      "rss_url": "https://www.ximalaya.com/album/76473718.xml",
+      "authorized": true,
+      "episodes": [
+        "《欢迎来龙餐馆》《空枪》说明中国电影还处理不了复杂政治问题",
+        "当希腊历史、美国政治、诺兰美学在《奥德赛》里打起来",
+        "这是一个恐怖片的黄金时代！不要低估《后室》《痴迷》",
+        "《日掛中天》是深刻的灵魂悲剧，还是狗血苦情戏？",
+        "在《无悔追踪》面前，《抓特务》算什么？兼谈冯小刚的严肃一面"
+      ]
+    },
+    {
+      "podcast_id": "lit-yifangzhou",
+      "category": "literature",
+      "title": "蒋方舟·一寸",
+      "rss_url": "https://api.vistopia.com.cn/rss/program/403.xml",
+      "authorized": true,
+      "episodes": [
+        "21. 对谈阎连科：小说的种子，是从现实的震动开始的",
+        "20. 萧红（下）：我的黄金时代，是在笼子里过的",
+        "19. 萧红（上）：我懂得的，尽是些偏僻的人生",
+        "15. 《飘》：当你失去名声，你就会明白什么是真正的自由",
+        "13. 《呼啸山庄》：荒原大舞台，够胆你就来"
+      ]
+    },
+    {
+      "podcast_id": "lit-buduyoushu",
+      "category": "literature",
+      "title": "不止读书",
+      "rss_url": "http://www.ximalaya.com/album/47548262.xml",
+      "authorized": true,
+      "episodes": [
+        "270 读过就忘，也能成为一个好读者吗？| 唐诺《阅读的故事》",
+        "269 电子书赢了纸质书？弹幕、排名和AI正在改变阅读",
+        "番外｜从今天起，我们用12个主题遇见100本好书",
+        "259 上半年读书总结：谈谈这17本书",
+        "253《活山》：一本我始终读不进去的书",
+        "257 《流俗地》被高估了吗？"
+      ]
+    },
+    {
+      "podcast_id": "lit-dubuwan",
+      "category": "literature",
+      "title": "读不完",
+      "rss_url": "https://www.ximalaya.com/album/84266587.xml",
+      "authorized": true,
+      "episodes": [
+        "克莱尔·吉根《爱在高草间》：在如诗如梦的文字中溺水｜爱尔兰短篇女王②",
+        "克莱尔·吉根《南极》：一个婚姻幸福的女人决定出轨｜爱尔兰短篇女王①",
+        "为什么托尔斯泰笔下安娜必须死？｜《安娜·卡列尼娜》",
+        "简奥斯汀，傲慢与偏见，屏开雀选，私奔和她者的冒犯",
+        "艾丽丝·门罗《熊从山那边来》：臆想她，误读她，吞噬她"
+      ]
+    }
+  ]
+}

@@ -28,19 +28,28 @@ def normalize_interests(values: Iterable[str]) -> List[str]:
 
 
 def recommendation_items(
-    hits: List[Dict], interests: List[str], limit: int
+    hits: List[Dict],
+    interests: List[str],
+    limit: int,
+    *,
+    exclude_episode_ids: set[str] | None = None,
+    recent_titles: List[str] | None = None,
+    recent_searches: List[str] | None = None,
 ) -> List[Dict]:
     """Prefer one strong segment per episode; avoid one podcast monopolizing.
 
     The score is the backend vector score, not a calibrated relevance
     probability. Tie-breaking and second-pass filling make results stable.
     """
+    excluded = exclude_episode_ids or set()
     ranked: List[tuple[float, Dict]] = []
     for hit in hits:
         episode_id = str(hit.get("episode_id") or "")
         segment_id = str(hit.get("segment_id") or "")
         raw_score = (hit.get("scores") or {}).get("vector")
         if not episode_id or not segment_id or raw_score is None:
+            continue
+        if episode_id in excluded:
             continue
         try:
             score = float(raw_score)
@@ -84,13 +93,23 @@ def recommendation_items(
             selected_eps.add(hit["episode_id"])
 
     labels = "、".join(interests)
+    recent_searches = [item for item in (recent_searches or []) if item][:5]
+    recent_titles = [item for item in (recent_titles or []) if item][:3]
+    reasons: List[str] = []
+    if labels:
+        reasons.append(f"你选择的兴趣“{labels}”")
+    if recent_searches:
+        reasons.append(f"最近搜索“{'、'.join(recent_searches)}”")
+    if recent_titles:
+        reasons.append(f"最近收听《{'》《'.join(recent_titles)}》")
+    reason = f"与{'、'.join(reasons)}语义相关（内容推荐，基于向量，不伪造行为画像）"
     return [
         {
             "item_type": "SEGMENT",
             "episode_id": hit["episode_id"],
             "segment_id": hit["segment_id"],
             "title": hit.get("episode_title") or "播客片段",
-            "reason": f"与你选择的兴趣“{labels}”语义相关（内容推荐，非历史行为）",
+            "reason": reason,
             "score": round(score, 6),
             "start_ms": hit.get("start_ms"),
             "end_ms": hit.get("end_ms"),

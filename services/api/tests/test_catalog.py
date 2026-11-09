@@ -12,7 +12,7 @@ def test_catalog_lists_podcasts_without_requiring_transcripts(tmp_path, monkeypa
     client = TestClient(api_main.app)
     body = client.get('/podcasts').json()
     assert body['total'] == 1
-    assert body['items'] == [{'id': 'pod', 'name': 'P', 'episode_count': 1}]
+    assert body['items'] == [{'id': 'pod', 'name': 'P', 'category': None, 'episode_count': 1}]
     assert client.get('/podcasts', params={'offset': 1}).json()['items'] == []
     assert client.get('/podcasts', params={'limit': 0}).status_code == 422
 
@@ -27,7 +27,7 @@ def test_topics_only_expose_current_release_counts(tmp_path, monkeypatch):
     client = TestClient(api_main.app)
     first = client.get('/topics', params={'limit': 1}).json()
     assert first['release_id'] == 'rel1' and first['total'] == 2
-    assert first['items'] == [{'id': 't1', 'name': 'Current', 'segment_count': 1}]
+    assert first['items'] == [{'id': 't1', 'name': 'Current', 'domain': None, 'segment_count': 1}]
     assert client.get('/topics', params={'limit': 1, 'offset': 1}).json()['items'][0]['id'] == 'zero'
     assert client.get('/topics', params={'offset': -1}).status_code == 422
 

@@ -20,12 +20,12 @@ import type {
 
 const http = axios.create({ baseURL: "/api", timeout: 60000 });
 
-export async function fetchTopics(offset = 0): Promise<CatalogResponse> {
-  return (await http.get("/topics", { params: { limit: 100, offset } })).data;
+export async function fetchTopics(offset = 0, category?: string): Promise<CatalogResponse> {
+  return (await http.get("/topics", { params: { limit: 100, offset, category } })).data;
 }
 
-export async function fetchPodcasts(offset = 0): Promise<CatalogResponse> {
-  return (await http.get("/podcasts", { params: { limit: 100, offset } })).data;
+export async function fetchPodcasts(offset = 0, category?: string): Promise<CatalogResponse> {
+  return (await http.get("/podcasts", { params: { limit: 100, offset, category } })).data;
 }
 
 export async function fetchHealth(): Promise<{ status: string; migration?: string }> {
@@ -65,6 +65,7 @@ export async function fetchEpisode(episodeId: string): Promise<Episode> {
 export async function fetchEpisodes(params?: {
   podcast_id?: string;
   status?: string;
+  category?: string;
   limit?: number;
   offset?: number;
 }): Promise<EpisodeListResponse> {
@@ -97,9 +98,18 @@ export async function fetchTranscript(
   return data;
 }
 
-export async function fetchRecommendations(interests?: string[]): Promise<RecommendationResponse> {
+export async function fetchRecommendations(
+  interests?: string[],
+  recentSearches?: string[],
+  recentEpisodeIds?: string[],
+): Promise<RecommendationResponse> {
   const { data } = await http.get("/recommendations/home", {
-    params: { interests }, paramsSerializer: { indexes: null },
+    params: {
+      interests,
+      recent_searches: recentSearches,
+      recent_episode_ids: recentEpisodeIds,
+    },
+    paramsSerializer: { indexes: null },
   });
   return data;
 }

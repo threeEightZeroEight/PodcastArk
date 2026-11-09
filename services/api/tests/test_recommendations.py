@@ -74,7 +74,7 @@ def test_interest_recommendations_use_real_knn_and_jump_to_segment(monkeypatch):
     assert [i["segment_id"] for i in items] == ["s11", "s21"]
     assert items[0]["item_type"] == "SEGMENT"
     assert items[0]["jump_url"] == "/episode/e1?t=90"
-    assert "Python" in items[0]["reason"] and "历史行为" in items[0]["reason"]
+    assert "Python" in items[0]["reason"] and "行为画像" in items[0]["reason"]
     assert embedder.queries == ["Python；AI"]
     assert backend.calls[0][1]["knn"]["field"] == "text_vector"
 
@@ -112,6 +112,34 @@ def test_user_id_only_is_still_explicitly_cold_start(tmp_path, monkeypatch):
     ).json()
     assert data["sections"][0]["type"] == "LATEST_EPISODES"
     assert "冷启动" in data["sections"][0]["items"][0]["reason"]
+
+
+def test_recent_search_and_listen_signals_exclude_seed(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    engine = create_engine(os.environ["DATABASE_URL"])
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE episodes SET status='INDEXED'"))
+    engine.dispose()
+    embedder = _Embedder()
+    backend = _Index([
+        _row("s11", "ep1", "p1", 0.95),
+        _row("s21", "ep2", "p2", 0.92),
+    ])
+    monkeypatch.setattr(api_main, "_open_query_embedder", lambda: embedder)
+    monkeypatch.setattr(api_main, "_open_search_client", lambda: backend)
+    response = TestClient(api_main.app).get(
+        "/recommendations/home",
+        params=[
+            ("recent_searches", "心脏"),
+            ("recent_episode_ids", "ep1"),
+            ("limit", "3"),
+        ],
+    )
+    assert response.status_code == 200
+    items = response.json()["sections"][0]["items"]
+    assert [item["episode_id"] for item in items] == ["ep2"]
+    assert "最近搜索" in items[0]["reason"] and "最近收听" in items[0]["reason"]
+    assert "心脏" in embedder.queries[0] and "T" in embedder.queries[0] and "sum" in embedder.queries[0]
 
 
 def test_diversity_limits_one_podcast_then_backfills():

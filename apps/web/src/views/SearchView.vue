@@ -7,6 +7,7 @@ import AppIcon from "../components/AppIcon.vue";
 import { fetchPodcasts, fetchTopics, search, searchEpisodes } from "../api/client";
 import { errorMessage } from "../api/errors";
 import type { SearchResponse, TopicRef, EpisodeMetadataSearchResponse } from "../api/types";
+import { recordSearch } from "../storage/history";
 
 const router = useRouter();
 const route = useRoute();
@@ -69,10 +70,12 @@ watch(() => route.query, async (query) => {
   try {
     if (scope.value === "metadata") {
       const response = await searchEpisodes({ ...common, page_size: 20 });
+      recordSearch(q.value);
       if (current === request) episodes.value = response;
     } else {
       const response = await search({ ...common, mode: mode.value, top_k: 20,
         topic_ids: topic.value ? [topic.value] : undefined, group_by: grouped.value ? "episode" : "none" });
+      recordSearch(q.value);
       if (current === request) result.value = response;
     }
   } catch (cause) {

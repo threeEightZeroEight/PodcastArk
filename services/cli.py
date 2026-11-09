@@ -42,7 +42,7 @@ from services.worker.runner import WorkerRunner
 from services.worker.runtime import RuntimeConfig, WorkerRuntime
 from services.worker.storage import LocalFilesystemAudioStore
 
-EXPECTED_MIGRATION = "0006_topic_releases"
+EXPECTED_MIGRATION = "0007_topic_domain"
 
 EXIT_OK = 0
 EXIT_FAILED = 1

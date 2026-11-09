@@ -1,5 +1,6 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
+import { recordListen } from "../storage/history";
 
 export interface NowPlaying {
   episodeId: string;
@@ -32,6 +33,11 @@ export const usePlayerStore = defineStore("player", () => {
       || current.value?.episodeId !== payload.episodeId;
     current.value = { ...payload, startMs: validTime(payload.startMs) };
     currentTimeMs.value = current.value.startMs;
+    recordListen({
+      episodeId: payload.episodeId,
+      title: payload.episodeTitle,
+      podcastTitle: payload.podcastTitle,
+    });
     if (changed) {
       durationMs.value = 0;
       playing.value = false;

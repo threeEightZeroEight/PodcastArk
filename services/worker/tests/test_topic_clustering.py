@@ -51,6 +51,7 @@ def test_topic_id_is_deterministic_and_run_scoped():
     assert tc.topic_id_for("run1", 0) == tc.topic_id_for("run1", 0)
     assert tc.topic_id_for("run1", 0) != tc.topic_id_for("run2", 0)  # 跨 run 不保证相同
     assert tc.topic_id_for("run1", 0) != tc.topic_id_for("run1", 1)
+    assert tc.topic_id_for("run1", 0, "health") != tc.topic_id_for("run1", 0, "film")
 
 
 def test_cosine_from_l2_distance():
@@ -76,6 +77,22 @@ def test_cluster_name_falls_back_to_topic_id_when_no_keywords():
 def test_cluster_name_uses_keywords_when_available():
     name = tc.cluster_name(0, "run1", ["机器学习与深度学习", "机器学习模型"])
     assert "学习" in name or "机器" in name
+
+
+def test_cluster_name_ctfidf_prefers_distinctive_terms():
+    texts = ["心血管 心脏 心脏", "心血管 心脏"]
+    global_counts = tc.token_counts(texts + ["人工智能 模型 模型 模型"])
+    name = tc.cluster_name(0, "run1", texts, global_counts=global_counts, domain="health")
+    assert "心" in name or "血" in name or "脏" in name
+    assert "you" not in name and "like" not in name
+
+
+def test_parser_accepts_domain_and_append():
+    args = tc.build_cluster_parser().parse_args([
+        "--input", "in", "--output", "out", "--run-id", "run_1",
+        "--k", "8", "--domain", "health", "--append",
+    ])
+    assert args.domain == "health" and args.append is True
 
 
 # ---- JDBC URL ----

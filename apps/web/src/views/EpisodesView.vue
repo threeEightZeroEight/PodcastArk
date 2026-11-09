@@ -10,6 +10,7 @@ const data = ref<EpisodeListResponse | null>(null);
 const error = ref("");
 const loading = ref(false);
 const status = ref("");
+const category = ref("");
 const page = ref(1);
 const pageSize = 60;
 let request = 0;
@@ -23,6 +24,7 @@ async function load() {
   try {
     const result = await fetchEpisodes({
       status: status.value || undefined,
+      category: category.value || undefined,
       limit: pageSize,
       offset: (page.value - 1) * pageSize,
     });
@@ -49,7 +51,17 @@ function statusLabel(status: string) {
   }
 }
 function caption(episode: EpisodeListItem) {
-  return [episode.published_at?.slice(0, 10), statusLabel(episode.status)].filter(Boolean).join(" / ");
+  const domain = categoryLabel(episode.category || "");
+  return [domain, episode.published_at?.slice(0, 10), statusLabel(episode.status)].filter(Boolean).join(" / ");
+}
+function categoryLabel(value: string) {
+  switch (value) {
+    case "health": return "健康";
+    case "film": return "影视";
+    case "literature": return "文学";
+    case "technology": return "技术";
+    default: return "";
+  }
 }
 </script>
 
@@ -57,6 +69,13 @@ function caption(episode: EpisodeListItem) {
   <div class="catalog-view">
     <header class="page-heading"><div><h1>给下一次聆听，留个位置。</h1><p>浏览完整单集，回到每一段声音的出处。</p></div><AppIcon name="library" :size="30" /></header>
     <div class="catalog-controls">
+      <label>领域<select v-model="category" aria-label="领域" @change="() => { page = 1; load(); }">
+        <option value="">全部领域</option>
+        <option value="health">健康</option>
+        <option value="film">影视</option>
+        <option value="literature">文学</option>
+        <option value="technology">技术</option>
+      </select></label>
       <label>节目状态<select v-model="status" aria-label="节目状态" @change="() => { page = 1; load(); }">
         <option value="">全部</option>
         <option value="INDEXED">已索引 INDEXED</option>

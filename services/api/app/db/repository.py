@@ -148,6 +148,7 @@ def upsert_podcast_metadata(
     rss_url: Optional[str] = None,
     image_url: Optional[str] = None,
     language: Optional[str] = None,
+    category: Optional[str] = None,
 ) -> Podcast:
     """按 id 创建或更新 Podcast 的 **feed 级元数据**（仅本模块负责的字段）。
 
@@ -177,6 +178,8 @@ def upsert_podcast_metadata(
         obj.image_url = image_url
     if language is not None:
         obj.language = language
+    if category is not None:
+        obj.category = category
 
     session.flush()
     return obj

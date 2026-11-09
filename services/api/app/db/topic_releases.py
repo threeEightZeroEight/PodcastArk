@@ -70,6 +70,7 @@ def add_topic(
     slug: Optional[str] = None,
     parent_id: Optional[str] = None,
     embedding_id: Optional[str] = None,
+    domain: Optional[str] = None,
 ) -> Topic:
     """写入某 release 的主题行（`topic_id` run-scoped 唯一）。"""
     topic = Topic(
@@ -79,6 +80,7 @@ def add_topic(
         parent_id=parent_id,
         embedding_id=embedding_id,
         release_id=release_id,
+        domain=domain,
     )
     session.add(topic)
     session.flush()

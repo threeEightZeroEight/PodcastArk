@@ -7,6 +7,7 @@ import { fetchEpisode, fetchEpisodes, fetchRecommendations } from "../api/client
 import { errorMessage } from "../api/errors";
 import type { Episode, RecommendationResponse } from "../api/types";
 import { usePlayerStore } from "../stores/player";
+import { recentListens, recentSearchTerms } from "../storage/history";
 
 const player = usePlayerStore();
 const featured = ref<Episode | null>(null);
@@ -16,7 +17,7 @@ const artwork = computed(() => featured.value?.podcast_id === "realpython"
   ? "/images/real-python-podcast.jpg" : featured.value?.cover_url);
 const featuredPlaying = computed(() => player.current?.episodeId === featured.value?.episode_id && player.wantsToPlay);
 const today = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Shanghai" }).format(new Date());
-const suggestedInterests = ["Python", "人工智能", "数据科学", "开发工具"];
+const suggestedInterests = ["健康", "影视", "文学", "Python"];
 
 async function loadFeatured() {
   try {
@@ -41,6 +42,7 @@ const input = ref("");
 const interests = ref<string[]>([]);
 const loading = ref(false);
 const storageNotice = ref("");
+const historyNotice = ref("");
 let request = 0;
 const storageKey = "podcastark.interests.v1";
 
@@ -58,8 +60,17 @@ async function load(labels?: string[]) {
   loading.value = true;
   error.value = "";
   data.value = null;
+  const searches = recentSearchTerms(5);
+  const listens = recentListens(5);
+  historyNotice.value = searches.length || listens.length
+    ? `已结合最近 ${searches.length} 次搜索与 ${listens.length} 次收听（仅保存在本机浏览器）`
+    : "";
   try {
-    const result = await fetchRecommendations(labels?.length ? labels : undefined);
+    const result = await fetchRecommendations(
+      labels?.length ? labels : undefined,
+      searches.length ? searches : undefined,
+      listens.length ? listens.map((item) => item.episodeId) : undefined,
+    );
     if (current === request) data.value = result;
   } catch (cause) {
     if (current === request) error.value = errorMessage(cause);
@@ -132,6 +143,7 @@ onMounted(async () => {
       <details class="interest-editor"><summary>自定义兴趣<AppIcon name="filter" :size="16" /></summary>
         <form @submit.prevent="submit"><label for="interests">你想听什么？</label><p class="muted">最多 8 个兴趣，用逗号分隔。兴趣仅保存在当前浏览器。</p><div class="row"><input id="interests" v-model="input" placeholder="例如 Python，数据分析，人工智能" /><button class="primary" :disabled="loading">按兴趣推荐</button><button type="button" :disabled="loading" @click="clear">清除兴趣</button></div><p v-if="interests.length" class="muted">当前兴趣：{{ interests.join("、") }}</p></form>
       </details><p v-if="storageNotice" class="muted">{{ storageNotice }}</p>
+      <p v-if="historyNotice" class="muted">{{ historyNotice }}</p>
     </section>
     <p v-if="loading" class="loading-state" role="status">正在寻找相关内容…</p>
     <div v-if="error" class="error-state" role="alert">
