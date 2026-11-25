@@ -161,7 +161,8 @@ podcastark/
 | 方法与路径 | 最小输入 | 主要输出 |
 | --- | --- | --- |
 | `GET /search` | `q,mode=hybrid,topic_ids?,podcast_id?,page=1,page_size=10` | `items[]`（片段+时间+理由）、`has_next, took_ms, total_is_exact` |
-| `GET /recommendations/home` | `session_id?,topic_ids?` | 节目/片段推荐及 `reason` |
+| `GET /recommendations/home` | `interests?,limit?` | 按手选兴趣推荐片段，或展示最新上线单集 |
+| `POST /recommendations/home` | `activity,interests?,limit?` | 用近期搜索和收听记录推荐片段，每条结果含 `reason` |
 | `GET /episodes/{id}` | `id` | 元数据、摘要、状态、章节 |
 | `GET /episodes/{id}/transcript` | `id,revision?` | `segments[{segment_id,start_ms,end_ms,text}]` |
 | `GET /episodes/{id}/playback` | `id` | `playback_url?,playback_available` |

@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 import AppIcon from "../components/AppIcon.vue";
 import RecommendationSection from "../components/RecommendationSection.vue";
 import { fetchEpisode, fetchEpisodes, fetchRecommendations } from "../api/client";
 import { errorMessage } from "../api/errors";
 import type { Episode, RecommendationResponse } from "../api/types";
+import { useActivityStore } from "../stores/activity";
 import { usePlayerStore } from "../stores/player";
 
 const player = usePlayerStore();
+const activity = useActivityStore();
 const featured = ref<Episode | null>(null);
 const featuredLoading = ref(true);
 const featuredError = ref("");
-const artwork = computed(() => featured.value?.podcast_id === "realpython"
-  ? "/images/real-python-podcast.jpg" : featured.value?.cover_url);
+const artwork = computed(() => featured.value?.cover_url || (featured.value?.podcast_id === "realpython"
+  ? "/images/real-python-podcast.jpg" : undefined));
 const featuredPlaying = computed(() => player.current?.episodeId === featured.value?.episode_id && player.wantsToPlay);
 const today = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Shanghai" }).format(new Date());
 const suggestedInterests = ["Python", "人工智能", "数据科学", "开发工具"];
@@ -53,16 +55,21 @@ function save() {
   catch { storageNotice.value = "当前浏览器无法保存兴趣，本次选择仍可使用。"; }
 }
 
-async function load(labels?: string[]) {
+async function load(labels?: string[], useHistory = true) {
   const current = ++request;
   loading.value = true;
   error.value = "";
-  data.value = null;
   try {
-    const result = await fetchRecommendations(labels?.length ? labels : undefined);
+    const saved = labels?.length ? labels : undefined;
+    const result = useHistory && activity.entries.length
+      ? await fetchRecommendations(saved, activity.entries)
+      : await fetchRecommendations(saved);
     if (current === request) data.value = result;
   } catch (cause) {
-    if (current === request) error.value = errorMessage(cause);
+    if (current === request) {
+      data.value = null;
+      error.value = errorMessage(cause);
+    }
   } finally {
     if (current === request) loading.value = false;
   }
@@ -96,6 +103,11 @@ function toggleInterest(label: string) {
 
 function selected(label: string) { return interests.value.some(value => value.toLowerCase() === label.toLowerCase()); }
 
+watch(() => activity.entries, (entries) => {
+  if (!entries.length) data.value = null;
+  void load(interests.value);
+});
+
 onMounted(async () => {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(storageKey) || "[]");
@@ -128,15 +140,16 @@ onMounted(async () => {
     <div v-else class="empty-state"><h2>从第一集节目开始。</h2><p>资料库中还没有已完成转写的单集。</p><RouterLink to="/episodes" class="button">浏览节目资料库</RouterLink></div>
 
     <section class="interest-section" aria-label="兴趣推荐">
-      <div class="interest-pills"><span>跟着兴趣听</span><button :class="{ selected: !interests.length }" :aria-pressed="!interests.length" :disabled="loading" @click="clear">全部</button><button v-for="label in suggestedInterests" :key="label" :class="{ selected: selected(label) }" :aria-pressed="selected(label)" :disabled="loading" @click="toggleInterest(label)">{{ label }}</button></div>
+      <div class="interest-pills"><span>跟着兴趣听</span><button :class="{ selected: !interests.length }" :aria-pressed="!interests.length" :disabled="loading" @click="clear">自动推荐</button><button v-for="label in suggestedInterests" :key="label" :class="{ selected: selected(label) }" :aria-pressed="selected(label)" :disabled="loading" @click="toggleInterest(label)">{{ label }}</button></div>
       <details class="interest-editor"><summary>自定义兴趣<AppIcon name="filter" :size="16" /></summary>
         <form @submit.prevent="submit"><label for="interests">你想听什么？</label><p class="muted">最多 8 个兴趣，用逗号分隔。兴趣仅保存在当前浏览器。</p><div class="row"><input id="interests" v-model="input" placeholder="例如 Python，数据分析，人工智能" /><button class="primary" :disabled="loading">按兴趣推荐</button><button type="button" :disabled="loading" @click="clear">清除兴趣</button></div><p v-if="interests.length" class="muted">当前兴趣：{{ interests.join("、") }}</p></form>
       </details><p v-if="storageNotice" class="muted">{{ storageNotice }}</p>
+      <div v-if="activity.entries.length" class="history-controls"><span>使用当前浏览器的近期搜索和收听记录</span><button type="button" @click="activity.clear()">清除推荐历史</button></div>
     </section>
     <p v-if="loading" class="loading-state" role="status">正在寻找相关内容…</p>
     <div v-if="error" class="error-state" role="alert">
       <p>推荐暂时不可用：{{ error }}</p>
-      <button :disabled="loading" @click="load()">先看最新上线</button>
+      <button :disabled="loading" @click="load(undefined, false)">先看最新上线</button>
     </div>
     <template v-if="data">
       <RecommendationSection
@@ -185,6 +198,8 @@ onMounted(async () => {
 .interest-editor label { font-size: 16px; }
 .interest-editor .muted { margin: 8px 0 14px; }
 .interest-editor input { flex: 1; }
+.history-controls { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--muted); font-size: 12px; }
+.history-controls button { font-size: inherit; }
 .question-links { margin-top: 34px; padding-top: 20px; border-top: 1px solid var(--line); display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
 .question-links h2 { font-family: var(--font-ui); font-size: 15px; margin: 0 auto 0 0; letter-spacing: 0; }
 .question-links a { display: inline-flex; min-height: 44px; align-items: center; font-size: 13px; color: var(--accent); }

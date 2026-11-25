@@ -118,6 +118,7 @@ export interface RecommendationItem {
   episode_id?: string | null;
   segment_id?: string | null;
   title: string;
+  cover_url?: string | null;
   reason: string;
   score: number;
   start_ms?: number | null;
@@ -208,6 +209,7 @@ export interface QAResponse {
 
 export interface GraphNode {
   id: string;
+  start_ms?: number;
   label: string;
   type: GraphNodeType;
   score?: number | null;

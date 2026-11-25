@@ -18,6 +18,7 @@ function response(label = "Text"): SearchResponse {
     page: 2, page_size: 20, has_next: true, took_ms: 1, items: [{ ...hit, text: label, highlight: label }] };
 }
 beforeEach(() => {
+  localStorage.clear();
   vi.mocked(search).mockResolvedValue(response());
   vi.mocked(fetchPodcasts).mockResolvedValue({ items: [{ id: "pod", name: "Podcast" }], total: 1, limit: 100, offset: 0 });
   vi.mocked(fetchTopics).mockResolvedValue({ items: [{ id: "t", name: "Python" }], total: 1, limit: 100, offset: 0 });
@@ -73,6 +74,7 @@ it("does not replace a newer search with a late response", async () => {
   await flushPromises();
   expect(wrapper.text()).toContain("新结果");
   expect(wrapper.text()).not.toContain("过期结果");
+  expect(localStorage.getItem("podcastark.activity.v1")).toBe('[{"kind":"search","query":"new"}]');
 });
 
 it("renders only emphasis markers, keeping source HTML inert", () => {

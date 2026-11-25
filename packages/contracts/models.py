@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Generic, List, Optional, TypeVar
+from typing import Annotated, Generic, List, Literal, Optional, TypeVar
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 # ---------------------------------------------------------------------------
 # 枚举
@@ -233,11 +233,31 @@ class SearchResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+class SearchActivity(BaseModel):
+    kind: Literal["search"]
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class ListenActivity(BaseModel):
+    kind: Literal["listen"]
+    episode_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+    position_ms: int = Field(strict=True, ge=0, le=2_147_483_647)
+
+
+RecommendationActivity = Annotated[SearchActivity | ListenActivity, Field(discriminator="kind")]
+
+
+class RecommendationHistoryRequest(BaseModel):
+    activity: list[RecommendationActivity] = Field(max_length=16)
+    interests: list[str] | None = Field(default=None, max_length=8)
+
+
 class RecommendationItem(BaseModel):
     item_type: RecommendationItemType
     episode_id: Optional[str] = None
     segment_id: Optional[str] = None
     title: str
+    cover_url: Optional[str] = None
     reason: str
     score: float
     start_ms: Optional[int] = None
@@ -337,6 +357,7 @@ class QAResponse(BaseModel):
 
 class GraphNode(BaseModel):
     id: str
+    start_ms: Optional[int] = Field(default=None, ge=0)
     label: str
     type: GraphNodeType
     score: Optional[float] = None

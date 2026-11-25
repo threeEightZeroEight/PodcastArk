@@ -1,0 +1,206 @@
+[
+  {
+    "slide": 1,
+    "title": "播客方舟",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 2,
+    "title": "搜索对象，应当深入到一段知识",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 3,
+    "title": "三种用户入口，复用同一套数据能力",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 4,
+    "title": "从 318 集音频，展开到 26.9 万个片段",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 5,
+    "title": "数据规模与计算分工共同体现大数据",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 6,
+    "title": "架构围绕在线服务、异步任务与离线计算分工",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 7,
+    "title": "主链路每一步，都留下明确的数据产物",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 8,
+    "title": "RSS 抓取：从公开 Feed 到新增单集任务",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 9,
+    "title": "清洗示例：把异构字段变成稳定的数据契约",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 10,
+    "title": "音频下载：围绕大文件、重试和完整性设计",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 11,
+    "title": "本地语音识别：模型配置、解码与时间输出",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 12,
+    "title": "时间戳是文本、检索与播放器的共同坐标",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 13,
+    "title": "长流程依靠状态机和短事务恢复执行",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 14,
+    "title": "Kafka 事件与数据库快照共同驱动增量索引",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 15,
+    "title": "存储模型围绕“来源、片段、特征与证据”展开",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 16,
+    "title": "同一语义表示，复用于检索、推荐和聚类",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 17,
+    "title": "Spark 将片段向量组织成全局主题",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 18,
+    "title": "扩展性设计：全量留在计算层，Driver 只接收必要样本",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 19,
+    "title": "主题发布与搜索索引各自版本化，再协调更新",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 20,
+    "title": "三种召回方式，对应不同的信息表达",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 21,
+    "title": "RRF 推演：两路排名怎样改变最终顺序",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 22,
+    "title": "真实检索结果，把答案与声音入口放在一起",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 23,
+    "title": "从搜索命中，到音频与原文同步定位",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 24,
+    "title": "推荐结合用户兴趣与实际收听位置",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 25,
+    "title": "知识探索把主题、单集与原文证据串起来",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 26,
+    "title": "观点比较围绕命题建立可核验的立场",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 27,
+    "title": "验收证据覆盖规模、检索、定位与重放",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 28,
+    "title": "创新来自场景粒度、证据约束与数据工程协作",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 29,
+    "title": "完整的数据与交互链路形成项目优势",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 30,
+    "title": "现场演示用一个问题串联整条数据链",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 31,
+    "title": "让知识回到声音",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 32,
+    "title": "上游与下游以稳定数据契约协作",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 33,
+    "title": "技术选型同时考虑输入、产出与运行成本",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 34,
+    "title": "技术追问与复现入口",
+    "bounds": [],
+    "overlap": []
+  }
+]

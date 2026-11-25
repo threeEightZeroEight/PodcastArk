@@ -1,0 +1,10 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Kafka 传事件，索引器读取最新快照</title><style>*{box-sizing:border-box}html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#f3f0e5}body{font-family:"Microsoft YaHei",sans-serif}section{position:relative;width:1920px;height:1080px;overflow:hidden}p{margin:0;white-space:pre-wrap}.el{position:absolute}img{object-fit:contain}</style></head><body><section><p class="el txt" style="left:100px;top:52px;width:1600px;font-size:22px;color:#51545a;font-weight:400;font-family:Microsoft YaHei;line-height:1.5">增量处理</p><p class="el txt" style="left:100px;top:108px;width:1720px;font-size:69px;color:#202123;font-weight:700;font-family:Microsoft YaHei;line-height:1.4">Kafka 传事件，索引器读取最新快照</p><div class="el rect" style="left:100px;top:232px;width:1720px;height:2px;background:#202123"></div><p class="el txt" style="left:100px;top:300px;width:800px;font-size:40px;color:#246ca7;font-weight:700;font-family:Microsoft YaHei;line-height:1.5">分阶段可见</p><p class="el txt" style="left:100px;top:388px;width:800px;font-size:34px;color:#202123;font-weight:400;font-family:Microsoft YaHei;line-height:1.65">EpisodeDiscovered
+单集发现后更新元数据索引
+
+IndexUpdated
+完整处理后读取 MySQL 片段与向量
+更新 episode / segment 文档</p><p class="el txt" style="left:1010px;top:300px;width:800px;font-size:40px;color:#b93c2e;font-weight:700;font-family:Microsoft YaHei;line-height:1.5">轻量消息与幂等消费</p><p class="el txt" style="left:1010px;top:388px;width:800px;font-size:34px;color:#202123;font-weight:400;font-family:Microsoft YaHei;line-height:1.65">消息只携带事件类型、版本与标识
+大文本和向量留在数据库
+
+ES 写入成功后同步提交 offset
+确定性文档 ID 支持重复投递覆盖</p><p class="el txt" style="left:100px;top:920px;width:1600px;font-size:33px;color:#b93c2e;font-weight:700;font-family:Microsoft YaHei;line-height:1.5">验收记录：重放 4 个事件后，片段总数保持 268,880</p><p class="el txt" style="left:100px;top:1015px;width:1600px;font-size:20px;color:#51545a;font-weight:400;font-family:Microsoft YaHei;line-height:1.5">PodcastArk / 播客方舟</p></section></body></html>

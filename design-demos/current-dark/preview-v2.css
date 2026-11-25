@@ -1,0 +1,25 @@
+/* Current frontend, neutral charcoal preview. */
+:root {
+  color-scheme: dark;
+  --bg: #101010;
+  --fg: #eaeaea;
+  --muted: #ababab;
+  --line: #303030;
+  --line-strong: #595959;
+  --accent: #dedede;
+  --accent-hover: #ffffff;
+  --on-accent: #141414;
+  --accent-soft: #292929;
+  --accent-line: #555555;
+  --surface: #181818;
+  --surface-raised: #202020;
+  --surface-soft: #161616;
+  --hover: #2b2b2b;
+  --sidebar-bg: #0b0b0b;
+  --scrim: #000000aa;
+  --shadow: #00000066;
+  --warning: #e2c38d;
+  --warning-bg: #30291e;
+  --warning-line: #77613e;
+  --highlight: #454545;
+}

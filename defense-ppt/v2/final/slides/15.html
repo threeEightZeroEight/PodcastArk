@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>存储模型围绕“来源、片段、特征与证据”展开</title><style>*{box-sizing:border-box}html,body{margin:0;width:1920px;height:1080px;overflow:hidden}body{font-family:"Microsoft YaHei",sans-serif}section{position:relative;width:1920px;height:1080px;overflow:hidden}p{margin:0;white-space:pre-wrap}.el{position:absolute}img{object-fit:contain}body{background:#F3F0E5}</style><section><p class="el txt" style="left:85px;top:40px;width:1500px;font-size:22px;color:#54565B;font-weight:400;font-family:Microsoft YaHei;line-height:1.38">存储与索引</p><p class="el txt" style="left:85px;top:96px;width:1750px;font-size:63px;color:#202123;font-weight:700;font-family:Microsoft YaHei;line-height:1.3">存储模型围绕“来源、片段、特征与证据”展开</p><div class="el rect" style="left:85px;top:205px;width:1750px;height:2px;background:#202123"></div><p class="el txt" style="left:85px;top:269px;width:720px;font-size:39px;color:#174F91;font-weight:700;font-family:Microsoft YaHei;line-height:1.38">业务事实层</p><p class="el txt" style="left:85px;top:352px;width:800px;font-size:29px;color:#174F91;font-weight:400;font-family:Consolas;line-height:1.6">Podcast
+  podcast_id / rss_url
+Episode
+  episode_id / guid / status
+Segment
+  segment_id / start_ms / end_ms / text</p><p class="el txt" style="left:1000px;top:269px;width:830px;font-size:39px;color:#BA3E2E;font-weight:700;font-family:Microsoft YaHei;line-height:1.38">特征与分析层</p><p class="el txt" style="left:1000px;top:352px;width:830px;font-size:29px;color:#174F91;font-weight:400;font-family:Consolas;line-height:1.6">VectorEmbedding
+  ref_id / kind / model / dim
+SegmentTopic
+  segment_id / topic_id / release_id
+Claim
+  evidence_text / confidence / segment_id</p><div class="el rect" style="left:85px;top:755px;width:1750px;height:2px;background:#202123"></div><p class="el txt" style="left:85px;top:800px;width:720px;font-size:39px;color:#174F91;font-weight:700;font-family:Microsoft YaHei;line-height:1.38">双索引的不同服务对象</p><p class="el txt" style="left:850px;top:795px;width:980px;font-size:30px;color:#202123;font-weight:400;font-family:Microsoft YaHei;line-height:1.55">episode_index：单集发现与元数据搜索。
+segment_index：片段全文、向量召回与时间定位。
+MySQL 保留来源与关系，ES 文档可以从快照重建。</p><p class="el txt" style="left:85px;top:1032px;width:1650px;font-size:18px;color:#54565B;font-weight:400;font-family:Microsoft YaHei;line-height:1.38">PodcastArk / 播客方舟</p></section></html>

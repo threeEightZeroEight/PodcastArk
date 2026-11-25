@@ -4,6 +4,7 @@ import { createPinia } from "pinia";
 import HomeView from "../src/views/HomeView.vue";
 import RecommendationSection from "../src/components/RecommendationSection.vue";
 import { fetchEpisode, fetchEpisodes, fetchRecommendations } from "../src/api/client";
+import { useActivityStore } from "../src/stores/activity";
 import { usePlayerStore } from "../src/stores/player";
 
 vi.mock("../src/api/client", () => ({ fetchRecommendations: vi.fn(), fetchEpisodes: vi.fn(), fetchEpisode: vi.fn() }));
@@ -17,6 +18,30 @@ beforeEach(() => {
   vi.mocked(fetchEpisodes).mockResolvedValue({ total: 0, count: 0, limit: 1, offset: 0, items: [] });
 });
 afterEach(() => vi.clearAllMocks());
+
+it("shows eight recommendations per section after excluding the featured episode", async () => {
+  const items = Array.from({ length: 10 }, (_, index) => ({
+    item_type: "EPISODE" as const, episode_id: `episode-${index}`, title: `节目 ${index}`,
+    reason: "最新上线", score: 0,
+  }));
+  vi.mocked(fetchEpisodes).mockResolvedValue({ total: 1, count: 1, limit: 1, offset: 0,
+    items: [{ id: "episode-4", podcast_id: "pod", title: "节目 4", status: "INDEXED", has_summary: 1 }] });
+  vi.mocked(fetchEpisode).mockResolvedValue({ episode_id: "episode-4", podcast_id: "pod",
+    title: "节目 4", status: "INDEXED" });
+  vi.mocked(fetchRecommendations).mockResolvedValue({ sections: [
+    { type: "LATEST_EPISODES", title: "最新上线", items },
+    { type: "HISTORY_MATCH", title: "根据历史推荐", items },
+  ] });
+  const wrapper = mountHome();
+  await flushPromises();
+  const sections = wrapper.findAll(".recommendation-section");
+  expect(sections).toHaveLength(2);
+  expect(sections[0].findAll(".episode-tile")).toHaveLength(8);
+  expect(sections[0].findAll(".episode-tile h3").map(tile => tile.text()))
+    .toEqual([0, 1, 2, 3, 5, 6, 7, 8].map(index => `节目 ${index}`));
+  expect(sections[1].findAll(".episode-tile")).toHaveLength(8);
+  wrapper.unmount();
+});
 
 it("saves anonymous interests, normalizes duplicates and restores them on return", async () => {
   const wrapper = mountHome();
@@ -51,6 +76,31 @@ it("shows an unavailable recommendation explicitly and lets the user request lat
   wrapper.unmount();
 });
 
+it("uses saved activity and refreshes discovery when a new listen is recorded", async () => {
+  const activity = [{ kind: "search", query: "睡眠" },
+    { kind: "listen", episode_id: "film-episode", position_ms: 65000 }];
+  localStorage.setItem("podcastark.activity.v1", JSON.stringify(activity));
+  vi.mocked(fetchRecommendations).mockResolvedValue({ sections: [{
+    type: "HISTORY_MATCH", title: "根据你的搜索和收听推荐", items: [{
+      item_type: "SEGMENT", episode_id: "another", segment_id: "s", title: "改善睡眠",
+      reason: "与你最近搜索的睡眠相关", score: 0.8, jump_url: "/episode/another?t=65",
+    }],
+  }] });
+  const pinia = createPinia();
+  const wrapper = mountHome(pinia);
+  await flushPromises();
+  expect(fetchRecommendations).toHaveBeenLastCalledWith(undefined, activity);
+  expect(wrapper.text()).toContain("改善睡眠");
+  const listen = { kind: "listen", episode_id: "new-episode", position_ms: 10000 } as const;
+  useActivityStore(pinia).record(listen);
+  await flushPromises();
+  expect(fetchRecommendations).toHaveBeenLastCalledWith(undefined, [listen, ...activity]);
+  await wrapper.findAll("button").find(button => button.text() === "清除推荐历史")!.trigger("click");
+  await flushPromises();
+  expect(fetchRecommendations).toHaveBeenLastCalledWith(undefined);
+  wrapper.unmount();
+});
+
 it("rejects oversized interests before sending the request", async () => {
   const wrapper = mountHome();
   await flushPromises();
@@ -64,9 +114,12 @@ it("rejects oversized interests before sending the request", async () => {
 it("keeps a recommended segment timestamp in both navigation links", () => {
   const wrapper = mount(RecommendationSection, {
     props: { title: "相关片段", items: [{ item_type: "SEGMENT", episode_id: "ep", segment_id: "s",
-      title: "内容", reason: "兴趣相关", score: 0.8, jump_url: "/episode/ep?t=65" }] },
+      title: "内容", reason: "与你收听过的片段相关", score: 0.8, jump_url: "/episode/ep?t=65",
+      cover_url: "https://example.test/episode-cover.jpg" }] },
     global: { plugins: [createPinia()], stubs: { RouterLink: linkStub } },
   });
+  expect(wrapper.get("img").attributes("src")).toBe("https://example.test/episode-cover.jpg");
+  expect(wrapper.text()).not.toContain("与你收听过的片段相关");
   expect(wrapper.findAll("a").every((a) => a.attributes("href") === "/episode/ep?t=65")).toBe(true);
 });
 

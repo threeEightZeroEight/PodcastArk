@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
+import { useActivityStore } from "../stores/activity";
 import { usePlayerStore } from "../stores/player";
 import AppIcon from "./AppIcon.vue";
 
 const player = usePlayerStore();
+const activity = useActivityStore();
 const audio = ref<HTMLAudioElement | null>(null);
 const volume = ref(1);
 const muted = ref(false);
@@ -14,6 +16,8 @@ const cover = computed(() => player.current?.podcastId === "realpython"
 let sourceKey = "";
 let generation = 0;
 let pendingPlay = false;
+let historyRecorded = false;
+const minimumListenSeconds = 10;
 
 function fmt(ms: number): string {
   const seconds = Math.floor(ms / 1000);
@@ -24,6 +28,7 @@ function release() {
   generation++;
   pendingPlay = false;
   sourceKey = "";
+  historyRecorded = false;
   if (!audio.value) return;
   audio.value.pause();
   audio.value.removeAttribute("src");
@@ -84,6 +89,24 @@ function updateTime() {
   if (audio.value && player.current) player.currentTimeMs = audio.value.currentTime * 1000;
 }
 
+function playedTimeUpdated() {
+  updateTime();
+  const media = audio.value;
+  const track = player.current;
+  if (historyRecorded || !media || !track || media.seeking || media.readyState < 1
+      || sourceKey !== `${track.episodeId}\n${track.audioUrl}`) return;
+
+  const played = media.played;
+  const position = media.currentTime;
+  for (let i = 0; i < played.length; i++) {
+    if (position - played.start(i) >= minimumListenSeconds && position <= played.end(i)) {
+      activity.record({ kind: "listen", episode_id: track.episodeId, position_ms: Math.floor(position * 1000) });
+      historyRecorded = true;
+      return;
+    }
+  }
+}
+
 function updateDuration() {
   if (audio.value && player.current) {
     player.durationMs = Number.isFinite(audio.value.duration) ? audio.value.duration * 1000 : 0;
@@ -98,7 +121,7 @@ function loaded() {
 }
 
 function ended() {
-  updateTime();
+  playedTimeUpdated();
   player.wantsToPlay = false;
   player.playing = false;
   player.loading = false;
@@ -158,7 +181,7 @@ onBeforeUnmount(() => {
     preload="metadata"
     @loadedmetadata="loaded"
     @durationchange="updateDuration"
-    @timeupdate="updateTime"
+    @timeupdate="playedTimeUpdated"
     @play="player.playing = true"
     @pause="player.playing = false"
     @waiting="player.loading = true"

@@ -6,7 +6,7 @@ export interface TopicRef {
 }
 
 export interface CatalogResponse {
-  items: (TopicRef & { segment_count?: number; episode_count?: number })[];
+  items: (TopicRef & { segment_count?: number; episode_count?: number; podcast_count?: number })[];
   total: number;
   limit: number;
   offset: number;
@@ -158,6 +158,7 @@ export interface RecommendationItem {
   episode_id?: string | null;
   segment_id?: string | null;
   title: string;
+  cover_url?: string | null;
   reason: string;
   score: number;
   start_ms?: number | null;
@@ -175,11 +176,16 @@ export interface RecommendationResponse {
   sections: RecommendationSection[];
 }
 
+export type RecommendationActivity =
+  | { kind: "search"; query: string }
+  | { kind: "listen"; episode_id: string; position_ms: number };
+
 export interface GraphNode {
   id: string;
   label: string;
   type: "TOPIC" | "PODCAST" | "EPISODE" | "SEGMENT" | "CLAIM";
   score?: number | null;
+  start_ms?: number;
   jump_url?: string;
 }
 

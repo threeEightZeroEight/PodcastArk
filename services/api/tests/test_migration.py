@@ -25,7 +25,7 @@ def test_migration_creates_expected_schema(tmp_path):
 
     ep_cols = {c["name"] for c in insp.get_columns("episodes")}
     assert {
-        "id", "podcast_id", "guid", "title", "audio_url", "duration_sec",
+        "id", "podcast_id", "guid", "title", "audio_url", "image_url", "duration_sec",
         "published_at", "status", "metadata_indexed_at", "full_indexed_at",
     } <= ep_cols
 

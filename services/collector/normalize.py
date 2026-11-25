@@ -15,6 +15,7 @@ import hashlib
 from calendar import timegm
 from datetime import datetime, timezone
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 from services.collector.dedupe import dedupe_by_guid
 from services.collector.models import (
@@ -80,6 +81,19 @@ def _entry_guid(entry: Any) -> Optional[str]:
     return None
 
 
+def _entry_image_url(entry: Any) -> Optional[str]:
+    image = entry.get("image")
+    href = image.get("href") if isinstance(image, dict) else None
+    if not isinstance(href, str):
+        return None
+    url = href.strip()
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    return url if len(url) <= 2048 and parts.scheme in ("http", "https") and parts.hostname else None
+
+
 def _fallback_guid(podcast_id: str, entry: Any, audio_url: str) -> str:
     title = str(entry.get("title") or "").strip()
     raw = f"{podcast_id}\x00{title}\x00{audio_url}"
@@ -120,6 +134,7 @@ def normalize_entry(
         audio_url=audio_url,
         published_at=_entry_published(entry),
         duration_sec=parse_duration_sec(entry.get("itunes_duration")),
+        image_url=_entry_image_url(entry),
         license_status=license_status,
         allowed_for_processing=allowed_for_processing,
     )

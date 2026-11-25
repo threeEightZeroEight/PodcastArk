@@ -1,0 +1,206 @@
+[
+  {
+    "slide": 1,
+    "title": "播客方舟",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 2,
+    "title": "用户需要的是相关片段",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 3,
+    "title": "三个入口，共享一条数据底座",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 4,
+    "title": "26.9 万个片段，成为可检索的知识单元",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 5,
+    "title": "大数据体现在数据展开与计算分工",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 6,
+    "title": "在线检索与离线计算各司其职",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 7,
+    "title": "音频成为知识索引的完整链路",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 8,
+    "title": "RSS 采集：稳定发现新增单集",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 9,
+    "title": "清洗从字段规范与主键稳定性开始",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 10,
+    "title": "音频下载：流式落盘，避免半成品",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 11,
+    "title": "音频转文字：faster-whisper 本地推理",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 12,
+    "title": "时间戳让文本重新连接音频",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 13,
+    "title": "任务状态机让长流程可恢复",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 14,
+    "title": "Kafka 传事件，索引器读取最新快照",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 15,
+    "title": "三级模型与双索引保留不同粒度",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 16,
+    "title": "BGE-M3 把片段编码为语义向量",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 17,
+    "title": "Spark 主题聚类：从向量到全局主题",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 18,
+    "title": "控制 Driver 数据量，分区写出结果",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 19,
+    "title": "主题版本发布，关联索引可重建",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 20,
+    "title": "三种检索模式应对不同表达",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 21,
+    "title": "RRF 用排名统一两路信号",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 22,
+    "title": "检索结果直接给出原文与收听位置",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 23,
+    "title": "片段检索与播放器形成体验闭环",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 24,
+    "title": "推荐以兴趣与近期收听内容为依据",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 25,
+    "title": "知识探索把主题与证据组织起来",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 26,
+    "title": "观点比较约束在可核验的原文内",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 27,
+    "title": "功能链路已经有可重复验收记录",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 28,
+    "title": "项目创新体现在粒度、关联与工程协作",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 29,
+    "title": "完整数据链路是主要工程优势",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 30,
+    "title": "演示围绕一个问题完成闭环",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 31,
+    "title": "声音中的知识，应当被找到",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 32,
+    "title": "上游与下游按数据契约分工",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 33,
+    "title": "关键组件在项目中各有明确职责",
+    "bounds": [],
+    "overlap": []
+  },
+  {
+    "slide": 34,
+    "title": "复现入口与答辩追问",
+    "bounds": [],
+    "overlap": []
+  }
+]

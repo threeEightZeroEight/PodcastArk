@@ -25,7 +25,7 @@ sys.path.insert(0, str(REPO))
 
 DEFAULT_EPISODE = "ep_c9930a5f1fae674cde0072c13e2f4"  # Real Python EP000（已处理）
 DEFAULT_ES_URL = "http://127.0.0.1:9200"
-EXPECTED_MIGRATION = "0006_topic_releases"
+EXPECTED_MIGRATION = "0007_episode_artwork"
 
 
 def _load_env() -> None:

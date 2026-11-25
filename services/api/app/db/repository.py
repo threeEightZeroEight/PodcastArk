@@ -61,6 +61,7 @@ def _get_or_create_episode(
     published_at: Optional[datetime] = None,
     duration_sec: Optional[int] = None,
     status: EpisodeStatus = EpisodeStatus.DISCOVERED,
+    image_url: Optional[str] = None,
 ) -> tuple[Episode, bool]:
     """内部实现：返回 (Episode, created)；created=True 表示本次新插入。"""
     stmt = select(Episode).where(
@@ -68,6 +69,8 @@ def _get_or_create_episode(
     )
     existing = session.execute(stmt).scalar_one_or_none()
     if existing is not None:
+        if image_url:
+            existing.image_url = image_url
         return existing, False
 
     obj = Episode(
@@ -79,6 +82,7 @@ def _get_or_create_episode(
         published_at=to_naive_utc(published_at),
         duration_sec=duration_sec,
         status=status,
+        image_url=image_url,
     )
     session.add(obj)
     session.flush()
@@ -96,6 +100,7 @@ def get_or_create_episode(
     published_at: Optional[datetime] = None,
     duration_sec: Optional[int] = None,
     status: EpisodeStatus = EpisodeStatus.DISCOVERED,
+    image_url: Optional[str] = None,
 ) -> Episode:
     """按 (podcast_id, guid) 获取或创建 Episode（幂等，不重复插入）。"""
     obj, _ = _get_or_create_episode(
@@ -108,6 +113,7 @@ def get_or_create_episode(
         published_at=published_at,
         duration_sec=duration_sec,
         status=status,
+        image_url=image_url,
     )
     return obj
 
@@ -123,6 +129,7 @@ def get_or_create_episode_with_status(
     published_at: Optional[datetime] = None,
     duration_sec: Optional[int] = None,
     status: EpisodeStatus = EpisodeStatus.DISCOVERED,
+    image_url: Optional[str] = None,
 ) -> tuple[Episode, bool]:
     """同 `get_or_create_episode`，但返回 (Episode, created) 供采集统计使用。"""
     return _get_or_create_episode(
@@ -135,6 +142,7 @@ def get_or_create_episode_with_status(
         published_at=published_at,
         duration_sec=duration_sec,
         status=status,
+        image_url=image_url,
     )
 
 

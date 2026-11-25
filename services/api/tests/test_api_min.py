@@ -15,7 +15,7 @@ def _prepare(tmp_path, monkeypatch):
     Base.metadata.create_all(engine)
     with engine.begin() as conn:
         conn.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
-        conn.execute(text("INSERT INTO alembic_version VALUES ('0006_topic_releases')"))
+        conn.execute(text("INSERT INTO alembic_version VALUES ('0007_episode_artwork')"))
         conn.execute(
             text("INSERT INTO podcasts (id, title, rss_url, allowed_for_processing) VALUES ('pod','P','u',1)")
         )
@@ -32,7 +32,7 @@ def _prepare(tmp_path, monkeypatch):
 def test_health_ok(tmp_path, monkeypatch):
     _prepare(tmp_path, monkeypatch)
     body = TestClient(api_main.app).get("/health").json()
-    assert body["status"] == "ok" and body["migration"] == "0006_topic_releases"
+    assert body["status"] == "ok" and body["migration"] == "0007_episode_artwork"
 
 
 def test_list_episodes_by_podcast(tmp_path, monkeypatch):
@@ -257,6 +257,56 @@ def test_topic_graph_404(tmp_path, monkeypatch):
     _prepare(tmp_path, monkeypatch)
     assert TestClient(api_main.app).get("/topics/missing/graph").status_code == 404
 
+
+def test_topic_graph_represents_a_second_podcast_even_when_its_score_is_lower(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    _add_topic_with_claim(tmp_path, monkeypatch)
+    engine = create_engine(os.environ["DATABASE_URL"])
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO podcasts (id, title) VALUES ('pod2','Second show')"))
+        conn.execute(text("INSERT INTO episodes (id, podcast_id, guid, title) VALUES ('ep2','pod2','g2','Another source')"))
+        samples = [{"id": f"high{i}", "episode": "ep1", "score": 0.9} for i in range(55)]
+        samples.append({"id": "other", "episode": "ep2", "score": 0.6})
+        conn.execute(text(
+            "INSERT INTO segments (id, episode_id, start_ms, end_ms, text) "
+            "VALUES (:id,:episode,65000,70000,'A readable source excerpt')"
+        ), samples)
+        conn.execute(text(
+            "INSERT INTO segment_topics (segment_id, topic_id, score, release_id) VALUES (:id,'t1',:score,'rel1')"
+        ), samples)
+    engine.dispose()
+    client = TestClient(api_main.app)
+    nodes = {node["id"]: node for node in client.get("/topics/t1/graph").json()["nodes"]}
+    assert "pod2" in nodes
+    assert nodes["other"]["start_ms"] == 65000
+    assert nodes["other"]["jump_url"] == "/episode/ep2?t=65"
+    assert client.get("/topics").json()["items"][0]["podcast_count"] == 2
+
+
+def test_topic_graph_prefers_a_topic_mention_with_its_surrounding_original_text(tmp_path, monkeypatch):
+    _prepare(tmp_path, monkeypatch)
+    _add_topic_with_claim(tmp_path, monkeypatch)
+    engine = create_engine(os.environ["DATABASE_URL"])
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE topics SET name='电影评论' WHERE id='t1'"))
+        conn.execute(text(
+            "INSERT INTO segments (id, episode_id, start_ms, end_ms, text) VALUES "
+            "('small-talk1','ep1',2000,6000,'我也这么认为。'), "
+            "('small-talk2','ep1',6000,10000,'然后事情就这样。'), "
+            "('mention','ep1',25000,26000,'说到电影评论。'), "
+            "('continuation','ep1',26000,31000,'可以先把视听语言和故事节奏分开讨论。')"
+        ))
+        conn.execute(text(
+            "INSERT INTO segment_topics (segment_id, topic_id, score, release_id) VALUES "
+            "('small-talk1','t1',0.98,'rel1'), ('small-talk2','t1',0.97,'rel1'), ('mention','t1',0.6,'rel1')"
+        ))
+    engine.dispose()
+    body = TestClient(api_main.app).get("/topics/t1/graph").json()
+    excerpt = next(node for node in body["nodes"] if node["type"] == "SEGMENT")
+    assert excerpt["id"] == "mention"
+    assert "可以先把视听语言和故事节奏分开讨论。" in excerpt["label"]
+    assert excerpt["jump_url"] == "/episode/ep1?t=25"
+
 def test_topic_trend(tmp_path, monkeypatch):
     _prepare(tmp_path, monkeypatch)
     _add_topic_with_claim(tmp_path, monkeypatch)
@@ -324,7 +374,7 @@ def test_recommendations_home_cold_start(tmp_path, monkeypatch):
     item = body["sections"][0]["items"][0]
     assert item["episode_id"] == "ep1" and item["item_type"] == "EPISODE"
     assert item["jump_url"] == "/episode/ep1"
-    assert "冷启动" in item["reason"]
+    assert item["reason"] == "最新上线"
 
 def test_qa_ask_degrades_with_citations(monkeypatch):
     hits = [_hit("s1", 0, 60000)]

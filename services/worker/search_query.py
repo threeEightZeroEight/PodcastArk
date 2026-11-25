@@ -115,6 +115,7 @@ def build_knn_search_params(
     topic_ids: Optional[List[str]] = None,
     date_from: Optional[str] = None,
     date_to: Optional[str] = None,
+    exclude_episode_ids: Optional[List[str]] = None,
 ) -> Dict:
     """semantic 检索参数（ES 顶层 `knn`，`text_vector` cosine）。
 
@@ -123,6 +124,8 @@ def build_knn_search_params(
     filters = _build_filters(
         podcast_id=podcast_id, topic_ids=topic_ids, date_from=date_from, date_to=date_to
     )
+    if exclude_episode_ids:
+        filters.append({"bool": {"must_not": {"terms": {"episode_id": exclude_episode_ids}}}})
     knn: Dict = {
         "field": SEMANTIC_VECTOR_FIELD,
         "query_vector": [float(value) for value in query_vector],

@@ -29,6 +29,7 @@ class NormalizedEpisode:
     duration_sec: Optional[int]
     license_status: str = LICENSE_STATUS_UNKNOWN
     allowed_for_processing: bool = False
+    image_url: Optional[str] = None
 
     @property
     def ep_key(self) -> str:

@@ -36,6 +36,18 @@ def test_normalize_durations():
     assert by_guid["https://example.invalid/c"].duration_sec == 330  # 00:05:30
 
 
+def test_normalize_uses_item_artwork_instead_of_channel_artwork():
+    content = b'''<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+      <channel><title>Show</title><itunes:image href="https://example.invalid/show.jpg"/>
+        <item><guid>first</guid><title>First</title><itunes:image href="https://example.invalid/first.jpg"/>
+          <enclosure url="https://example.invalid/first.mp3" type="audio/mpeg"/></item>
+        <item><guid>second</guid><title>Second</title>
+          <enclosure url="https://example.invalid/second.mp3" type="audio/mpeg"/></item>
+      </channel></rss>'''
+    result = normalize_feed(content, podcast_id=PODCAST_ID)
+    assert [episode.image_url for episode in result.episodes] == ["https://example.invalid/first.jpg", None]
+
+
 def test_published_is_utc_aware():
     result = normalize_feed(FIXTURE.read_bytes(), podcast_id=PODCAST_ID)
     ep = result.episodes[0]

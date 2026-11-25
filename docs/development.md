@@ -59,7 +59,7 @@ uv sync --frozen            # 严格按 uv.lock 安装
 # 1) 建库（一次）
 mysql -h 127.0.0.1 -u <user> -p -e "CREATE DATABASE podcastark CHARACTER SET utf8mb4;"
 # 2) 迁移（须在 services/api 目录）
-cd services/api && uv run alembic upgrade head      # → 0006_topic_releases
+cd services/api && uv run alembic upgrade head      # → 0007_episode_artwork
 uv run alembic current
 ```
 
@@ -207,7 +207,7 @@ RESULT=ALL_PASS
 
 - [ ] `uv sync --frozen` 成功（Python 3.12）
 - [ ] Java 17/21 就绪（Spark）
-- [ ] MySQL 建库 + `alembic upgrade head` → `0006_topic_releases`
+- [ ] MySQL 建库 + `alembic upgrade head` → `0007_episode_artwork`
 - [ ] Kafka 启动（9092）
 - [ ] ES 9.5.1 启动（9200，green）+ IK 插件（中文分词）
 - [ ] `.env` 填 `DATABASE_URL` / `KAFKA_BOOTSTRAP` / `ES_URL`（**不提交**）

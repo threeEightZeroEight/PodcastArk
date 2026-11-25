@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import SearchBar from "../components/SearchBar.vue";
 import SegmentCard from "../components/SegmentCard.vue";
@@ -7,9 +7,11 @@ import AppIcon from "../components/AppIcon.vue";
 import { fetchPodcasts, fetchTopics, search, searchEpisodes } from "../api/client";
 import { errorMessage } from "../api/errors";
 import type { SearchResponse, TopicRef, EpisodeMetadataSearchResponse } from "../api/types";
+import { useActivityStore } from "../stores/activity";
 
 const router = useRouter();
 const route = useRoute();
+const activity = useActivityStore();
 const result = ref<SearchResponse | null>(null);
 const episodes = ref<EpisodeMetadataSearchResponse | null>(null);
 const currentPage = computed(() => result.value || episodes.value);
@@ -75,12 +77,17 @@ watch(() => route.query, async (query) => {
         topic_ids: topic.value ? [topic.value] : undefined, group_by: grouped.value ? "episode" : "none" });
       if (current === request) result.value = response;
     }
+    if (current === request && page === 1) {
+      activity.record({ kind: "search", query: common.q.trim() });
+    }
   } catch (cause) {
     if (current === request) error.value = errorMessage(cause);
   } finally {
     if (current === request) loading.value = false;
   }
 }, { immediate: true });
+
+onBeforeUnmount(() => { request++; });
 
 onMounted(async () => {
   const results = await Promise.allSettled([fetchPodcasts(), fetchTopics()]);

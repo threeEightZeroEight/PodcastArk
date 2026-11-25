@@ -15,6 +15,9 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections import defaultdict
+from itertools import combinations
+from math import sqrt
 from time import perf_counter
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -22,9 +25,15 @@ from typing import Dict, List, Optional
 from fastapi import FastAPI, HTTPException, Query, Request
 from sqlalchemy import bindparam, text
 
+from packages.contracts.models import (
+    ListenActivity, RecommendationHistoryRequest, RecommendationResponse, SearchActivity,
+)
 from services.api.app.db.session import session_factory_from_env
 from services.api.app.metrics import SearchMetrics
-from services.api.app.recommendation import normalize_interests, recommendation_items
+from services.api.app.recommendation import (
+    history_recommendation_items, interest_reason, listening_vector, normalize_interests,
+    recent_activities, recommendation_items,
+)
 from services.api.app.opinion_compare import (
     build_comparison, classify_relative_stance, select_evidence,
 )
@@ -39,6 +48,7 @@ from services.collector.podcast_index import (
 )
 from services.collector.scheduler import collect_feeds
 from services.worker.analyzers import AnalyzerError
+from services.worker.bge_embedder import DEFAULT_MODEL
 from services.worker.llm_provider import LLMError, provider_from_env
 from services.worker.search_index import (
     EPISODE_INDEX_ALIAS, SEGMENT_INDEX_ALIAS, SearchIndexError,
@@ -249,7 +259,7 @@ def list_podcasts(limit: int = Query(100, ge=1, le=200), offset: int = Query(0, 
 
 @app.get("/topics")
 def list_topics(limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge=0)) -> Dict:
-    """Browse only the published topic release, with actual segment counts."""
+    """Browse the published release, prioritizing topics with multiple sources."""
     session_factory, engine = _open()
     try:
         with session_factory() as session:
@@ -258,14 +268,100 @@ def list_topics(limit: int = Query(100, ge=1, le=200), offset: int = Query(0, ge
                 return {"items": [], "total": 0, "limit": limit, "offset": offset, "release_id": None}
             total = int(session.execute(text("SELECT COUNT(*) FROM topics WHERE release_id = :r"), {"r": release}).scalar() or 0)
             rows = session.execute(text(
-                "SELECT t.id, t.name, COUNT(st.segment_id) AS segment_count "
-                "FROM topics t LEFT JOIN segment_topics st ON st.topic_id = t.id AND st.release_id = :r "
+                "WITH episode_counts AS ("
+                " SELECT st.topic_id, s.episode_id, COUNT(*) AS segment_count "
+                " FROM segment_topics st LEFT JOIN segments s ON s.id = st.segment_id "
+                " WHERE st.release_id = :r GROUP BY st.topic_id, s.episode_id"
+                ") SELECT t.id, t.name, COALESCE(SUM(ec.segment_count), 0) AS segment_count, "
+                "COUNT(DISTINCT e.podcast_id) AS podcast_count "
+                "FROM topics t LEFT JOIN episode_counts ec ON ec.topic_id = t.id "
+                "LEFT JOIN episodes e ON e.id = ec.episode_id "
                 "WHERE t.release_id = :r GROUP BY t.id, t.name "
-                "ORDER BY COUNT(st.segment_id) DESC, t.name, t.id LIMIT :limit OFFSET :offset"
+                "ORDER BY podcast_count DESC, segment_count DESC, t.name, t.id LIMIT :limit OFFSET :offset"
             ), {"r": release, "limit": limit, "offset": offset}).fetchall()
-        return {"items": [dict(row._mapping) for row in rows], "total": total, "limit": limit, "offset": offset, "release_id": release}
+        items = [{**row._mapping, "segment_count": int(row.segment_count)} for row in rows]
+        return {"items": items, "total": total, "limit": limit, "offset": offset, "release_id": release}
     finally:
         engine.dispose()
+
+
+@app.get("/topics/constellation")
+def topic_constellation() -> Dict:
+    """Show all published topics and their strongest shared-episode relationships."""
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            release = session.execute(text("SELECT release_id FROM topic_active_release WHERE id='current'")).scalar()
+            if not release:
+                return {"nodes": [], "edges": []}
+            topics = session.execute(text(
+                "SELECT id, name FROM topics WHERE release_id = :r ORDER BY id"
+            ), {"r": release}).fetchall()
+            rows = session.execute(text(
+                "SELECT st.topic_id, s.episode_id, COUNT(*) AS segment_count "
+                "FROM segment_topics st JOIN segments s ON s.id = st.segment_id "
+                "WHERE st.release_id = :r GROUP BY st.topic_id, s.episode_id "
+                "ORDER BY s.episode_id, st.topic_id"
+            ), {"r": release}).fetchall()
+    finally:
+        engine.dispose()
+
+    counts = dict.fromkeys((topic.id for topic in topics), 0)
+    by_episode = defaultdict(list)
+    for row in rows:
+        if row.topic_id in counts:
+            counts[row.topic_id] += row.segment_count
+            by_episode[row.episode_id].append((row.topic_id, sqrt(row.segment_count)))
+
+    # Cosine similarity of square-rooted episode counts reduces the effect of long episodes.
+    overlap = defaultdict(float)
+    for entries in by_episode.values():
+        for (source, a), (target, b) in combinations(entries, 2):
+            overlap[source, target] += a * b
+    links = sorted(
+        ((score / sqrt(counts[source] * counts[target]), source, target)
+         for (source, target), score in overlap.items()),
+        key=lambda link: (-link[0], link[1], link[2]),
+    )
+    best = {}
+    parents = {topic_id: topic_id for topic_id in counts}
+    neighbors = defaultdict(set)
+    edges = []
+    loops = []
+
+    def root(topic_id):
+        while parents[topic_id] != topic_id:
+            topic_id = parents[topic_id]
+        return topic_id
+
+    def connect(weight, source, target):
+        edges.append({"source": source, "target": target, "type": "RELATED_TO", "weight": min(weight, 1.0)})
+        neighbors[source].add(target)
+        neighbors[target].add(source)
+
+    for weight, source, target in links:
+        strongest = max(best.setdefault(source, weight), best.setdefault(target, weight))
+        if weight < strongest * 0.65:
+            continue
+        a, b = root(source), root(target)
+        if a == b:
+            loops.append((weight, source, target))
+        elif len(neighbors[source]) < 3 and len(neighbors[target]) < 3:
+            parents[b] = a
+            connect(weight, source, target)
+
+    # Keep one longer loop per cluster, without turning dense groups into a web of triangles.
+    closed = set()
+    for weight, source, target in loops:
+        cluster = root(source)
+        if (cluster not in closed and len(neighbors[source]) < 3 and len(neighbors[target]) < 3
+                and not neighbors[source].intersection(neighbors[target])):
+            connect(weight, source, target)
+            closed.add(cluster)
+    return {
+        "nodes": [{"id": topic.id, "label": topic.name, "type": "TOPIC", "score": counts[topic.id]} for topic in topics],
+        "edges": edges,
+    }
 
 
 @app.get("/search/episodes")
@@ -418,7 +514,7 @@ def get_episode(episode_id: str) -> Dict:
                 text(
                     "SELECT e.id, e.podcast_id, e.title, e.description, e.audio_url, "
                     "e.duration_sec, e.published_at, e.status, "
-                    "p.title AS podcast_title, p.image_url AS cover_url "
+                    "p.title AS podcast_title, COALESCE(e.image_url, p.image_url) AS cover_url "
                     "FROM episodes e LEFT JOIN podcasts p ON p.id = e.podcast_id "
                     "WHERE e.id = :e"
                 ),
@@ -828,7 +924,7 @@ def topic_graph(topic_id: str, depth: int = 2) -> Dict:
 
     依契约 `GraphNodeType`/`GraphEdgeType` 构图：TOPIC -MENTIONS-> SEGMENT
     -FROM_EPISODE-> EPISODE（`depth>=2` 时 EPISODE -RELATED_TO-> PODCAST）。
-    段落按 `score` 降序取前 50（防超大图）。topic 不存在 → 404。只读。
+    跨播客轮流取样，每集最多两段，优先展示提及主题的原文及后续语境。topic 不存在 → 404。
     """
     depth = max(1, min(depth, 3))
     session_factory, engine = _open()
@@ -842,15 +938,49 @@ def topic_graph(topic_id: str, depth: int = 2) -> Dict:
             active = session.execute(
                 text("SELECT release_id FROM topic_active_release WHERE id = 'current'")
             ).scalar()
-            seg_rows = session.execute(
+            phrase = topic.name.strip().lower()
+            terms = [term for term in re.split(r"[\s与和及/、·]+", phrase) if len(term) >= 2]
+            if len(terms) == 1 and re.fullmatch(r"[\u4e00-\u9fff]{3,10}", terms[0]):
+                word = terms[0]
+                terms = [word[index : index + 2] for index in range(len(word) - 1)]
+            term_params = {f"term{i}": term for i, term in enumerate(dict.fromkeys(terms))}
+            term_match = " OR ".join(f"INSTR(LOWER(s.text), :{key}) > 0" for key in term_params) or "0 = 1"
+            context_rows = session.execute(
                 text(
-                    "SELECT st.segment_id, st.score, s.episode_id, s.text, s.start_ms "
-                    "FROM segment_topics st JOIN segments s ON s.id = st.segment_id "
-                    "WHERE st.topic_id = :t AND st.release_id = :rel "
-                    "ORDER BY st.score DESC LIMIT :limit"
+                    "WITH candidates AS ("
+                    " SELECT st.segment_id, st.score, s.episode_id, s.text, s.start_ms, s.end_ms, e.podcast_id, "
+                    " CASE WHEN INSTR(LOWER(s.text), :phrase) > 0 THEN 2 "
+                    f" WHEN {term_match} THEN 1 ELSE 0 END AS topic_match, "
+                    " CASE WHEN INSTR(LOWER(e.title), :phrase) > 0 THEN 1 ELSE 0 END AS title_match "
+                    " FROM segment_topics st JOIN segments s ON s.id = st.segment_id "
+                    " JOIN episodes e ON e.id = s.episode_id "
+                    " WHERE st.topic_id = :t AND st.release_id = :rel"
+                    "), episode_samples AS ("
+                    " SELECT candidates.*, ROW_NUMBER() OVER (PARTITION BY episode_id ORDER BY topic_match DESC, "
+                    " CASE WHEN end_ms - start_ms >= 3000 THEN 0 ELSE 1 END, "
+                    " score DESC, start_ms, segment_id) AS episode_rank FROM candidates"
+                    "), podcast_samples AS ("
+                    " SELECT episode_samples.*, ROW_NUMBER() OVER (PARTITION BY podcast_id "
+                    " ORDER BY episode_rank, topic_match DESC, title_match DESC, score DESC, segment_id) AS podcast_rank "
+                    " FROM episode_samples WHERE episode_rank <= 2"
+                    "), picked AS ("
+                    " SELECT * FROM podcast_samples "
+                    " ORDER BY podcast_rank, topic_match DESC, score DESC, segment_id LIMIT :limit"
+                    ") SELECT p.segment_id, p.score, p.episode_id, p.text, p.start_ms, ctx.text AS context_text "
+                    "FROM picked p LEFT JOIN segments ctx ON ctx.episode_id = p.episode_id "
+                    "AND ctx.start_ms > p.start_ms AND ctx.start_ms < p.start_ms + 10000 "
+                    "ORDER BY p.podcast_rank, p.topic_match DESC, p.score DESC, p.segment_id, ctx.start_ms, ctx.id"
                 ),
-                {"t": topic_id, "rel": active, "limit": _GRAPH_SEGMENT_LIMIT},
+                {"t": topic_id, "rel": active, "limit": _GRAPH_SEGMENT_LIMIT, "phrase": phrase, **term_params},
             ).fetchall()
+            segment_map = {}
+            excerpts: Dict[str, List[str]] = {}
+            for row in context_rows:
+                segment_map.setdefault(row.segment_id, row)
+                parts = excerpts.setdefault(row.segment_id, [(row.text or "").strip()])
+                if row.context_text and row.context_text.strip():
+                    parts.append(row.context_text.strip())
+            seg_rows = list(segment_map.values())
             episode_ids = sorted({row.episode_id for row in seg_rows if row.episode_id})
             ep_rows = []
             if episode_ids:
@@ -879,12 +1009,14 @@ def topic_graph(topic_id: str, depth: int = 2) -> Dict:
     edges: List[Dict] = []
     for row in seg_rows:
         score = float(row.score) if row.score is not None else None
+        excerpt = " ".join(part for part in excerpts[row.segment_id] if part)
         nodes.append(
             {
                 "id": row.segment_id,
-                "label": (row.text or "")[:80],
+                "label": f"{excerpt[:120]}…" if len(excerpt) > 120 else excerpt,
                 "type": "SEGMENT",
                 "score": score,
+                "start_ms": row.start_ms,
                 "jump_url": jump_url(row.episode_id, row.start_ms),
             }
         )
@@ -979,54 +1111,133 @@ def topic_trend(
     return {"topic_id": topic_id, "range": range, "points": points}
 
 
+def _recommendation_labels(interests: list[str] | None) -> list[str]:
+    if interests is None:
+        return []
+    try:
+        return normalize_interests(interests)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _recommendation_hits(client, vector: list[float], limit: int, exclude: list[str] | None = None) -> list[Dict]:
+    try:
+        result = client.search(
+            SEGMENT_INDEX_ALIAS,
+            build_knn_search_params(
+                vector, size=min(SEARCH_CANDIDATE_LIMIT, max(50, limit * 6)), exclude_episode_ids=exclude,
+            ),
+        )
+    except SearchIndexError as exc:
+        raise HTTPException(status_code=503, detail=f"推荐索引不可用：{exc}") from exc
+    return parse_search_response(result, mode="semantic")["items"]
+
+
+def _embed_recommendation_queries(queries: list[str]) -> list[list[float]]:
+    try:
+        return _open_query_embedder().embed_queries(queries)
+    except AnalyzerError as exc:
+        raise HTTPException(status_code=503, detail=f"embedding 不可用：{exc}") from exc
+
+
+def _with_recommendation_covers(items: list[Dict]) -> list[Dict]:
+    if not items or not os.environ.get("DATABASE_URL"):
+        return items
+    statement = text(
+        "SELECT e.id, COALESCE(e.image_url, p.image_url) AS cover_url "
+        "FROM episodes e LEFT JOIN podcasts p ON p.id = e.podcast_id WHERE e.id IN :ids"
+    ).bindparams(bindparam("ids", expanding=True))
+    session_factory, engine = _open()
+    try:
+        with session_factory() as session:
+            rows = session.execute(statement, {"ids": [item["episode_id"] for item in items]})
+            covers = {row.id: row.cover_url for row in rows}
+    finally:
+        engine.dispose()
+    return [{**item, "cover_url": covers.get(item["episode_id"])} for item in items]
+
+
 @app.get("/recommendations/home")
 def recommendations_home(
     user_id: Optional[str] = None,
     limit: int = 10,
     interests: Optional[List[str]] = Query(None),
 ) -> Dict:
-    """Interest-driven segment recommendations or explicitly marked cold start.
-
-    No user interaction table exists yet. user_id alone does not imply
-    personalization. The optional interests query uses the *same* BGE-M3
-    vector space as segment search; absent interests fall back to latest.
-    """
+    """Return manual interest recommendations or latest episodes without activity."""
     limit = max(1, min(limit, 50))
-    if interests is not None:
-        try:
-            labels = normalize_interests(interests)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
-        query = "；".join(labels)
-        vector = _open_query_embedder().embed_queries([query])[0]
-        client = _open_search_client()
-        try:
-            result = parse_search_response(
-                client.search(
-                    SEGMENT_INDEX_ALIAS,
-                    build_knn_search_params(
-                        vector, size=min(SEARCH_CANDIDATE_LIMIT, max(50, limit * 6))
-                    ),
-                ),
-                mode="semantic",
-            )
-        except SearchIndexError as exc:
-            raise HTTPException(status_code=503, detail=f"推荐索引不可用：{exc}") from exc
-        except AnalyzerError as exc:
-            raise HTTPException(status_code=503, detail=f"embedding 不可用：{exc}") from exc
-        items = recommendation_items(result["items"], labels, limit)
+    labels = _recommendation_labels(interests)
+    if labels:
+        vector = _embed_recommendation_queries(["；".join(labels)])[0]
+        hits = _recommendation_hits(_open_search_client(), vector, limit)
         return {"sections": [{
             "type": "INTEREST_MATCH",
             "title": "与你的兴趣相关的播客片段",
-            "items": items,
+            "items": _with_recommendation_covers(recommendation_items(hits, labels, limit)),
         }]}
+    return _latest_recommendations(limit)
 
+
+@app.post("/recommendations/home", response_model=RecommendationResponse)
+def recommendations_from_history(
+    payload: RecommendationHistoryRequest, limit: int = Query(10, ge=1, le=50),
+) -> Dict:
+    """Rank related segments using a bounded, newest-first browser history."""
+    if not payload.activity:
+        return recommendations_home(limit=limit, interests=payload.interests)
+
+    labels = _recommendation_labels(payload.interests)
+    listened = {entry.episode_id for entry in payload.activity if isinstance(entry, ListenActivity)}
+    recent = [(entry, 0.75 ** rank) for rank, entry in enumerate(recent_activities(payload.activity))]
+    text_seeds: list[tuple[str, float, str]] = []
+    vector_seeds: list[tuple[list[float], float, str]] = []
+    for entry, weight in recent:
+        if isinstance(entry, SearchActivity):
+            label = entry.query if len(entry.query) <= 60 else f"{entry.query[:60]}…"
+            text_seeds.append((entry.query, weight, f"与你最近搜索的“{label}”相关"))
+
+    if listened:
+        session_factory, engine = _open()
+        model = (os.environ.get("EMBEDDING_MODEL") or DEFAULT_MODEL).strip()
+        try:
+            with session_factory() as session:
+                for entry, weight in recent:
+                    if isinstance(entry, ListenActivity):
+                        seed = listening_vector(session, entry, model)
+                        if seed:
+                            title, vector = seed
+                            vector_seeds.append((vector, 1.1 * weight, f"与你收听过的《{title}》片段相关"))
+        finally:
+            engine.dispose()
+
+    if labels:
+        text_seeds.append(("；".join(labels), 0.6, interest_reason(labels)))
+    if text_seeds:
+        vectors = _embed_recommendation_queries([query for query, _, _ in text_seeds])
+        vector_seeds.extend((vector, weight, reason) for vector, (_, weight, reason) in zip(vectors, text_seeds))
+
+    if vector_seeds:
+        client = _open_search_client()
+        exclude = sorted(listened)
+        matches = (
+            (_recommendation_hits(client, vector, limit, exclude), weight, reason)
+            for vector, weight, reason in vector_seeds
+        )
+        items = history_recommendation_items(matches, listened, limit)
+        if items:
+            return {"sections": [{
+                "type": "HISTORY_MATCH", "title": "根据你的搜索和收听推荐",
+                "items": _with_recommendation_covers(items),
+            }]}
+    return _latest_recommendations(limit)
+
+
+def _latest_recommendations(limit: int) -> Dict:
     session_factory, engine = _open()
     try:
         with session_factory() as session:
             rows = session.execute(
                 text(
-                    "SELECT e.id, e.title, p.title AS podcast_title "
+                    "SELECT e.id, e.title, COALESCE(e.image_url, p.image_url) AS cover_url "
                     "FROM episodes e JOIN podcasts p ON p.id = e.podcast_id "
                     "WHERE e.status = 'INDEXED' "
                     "ORDER BY e.published_at DESC, e.id LIMIT :limit"
@@ -1041,7 +1252,8 @@ def recommendations_home(
             "episode_id": row.id,
             "segment_id": None,
             "title": row.title,
-            "reason": "最新上线（冷启动）",
+            "cover_url": row.cover_url,
+            "reason": "最新上线",
             "score": 1.0,
             "start_ms": None,
             "end_ms": None,

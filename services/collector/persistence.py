@@ -26,4 +26,5 @@ def persist_normalized_episode(
         audio_url=episode.audio_url,
         published_at=episode.published_at,
         duration_sec=episode.duration_sec,
+        image_url=episode.image_url,
     )

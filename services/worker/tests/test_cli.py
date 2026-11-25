@@ -17,7 +17,7 @@ from services.worker.runtime import WorkerRuntime
 from services.worker.storage import LocalFilesystemAudioStore
 
 
-def _sqlite_env(tmp_path, *, version="0006_topic_releases", create_version_table=True):
+def _sqlite_env(tmp_path, *, version="0007_episode_artwork", create_version_table=True):
     url = f"sqlite:///{tmp_path / 'cli.db'}"
     if create_version_table:
         engine = create_engine(url)

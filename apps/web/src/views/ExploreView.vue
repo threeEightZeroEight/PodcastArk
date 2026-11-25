@@ -1,88 +1,121 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import KnowledgeGraph from "../components/KnowledgeGraph.vue";
-import TrendChart from "../components/TrendChart.vue";
 import OpinionCompare from "../components/OpinionCompare.vue";
-import AppIcon from "../components/AppIcon.vue";
-import { fetchTopics, fetchTopicGraph, fetchTopicOpinions, fetchTopicTrend } from "../api/client";
+import { fetchTopicConstellation, fetchTopicGraph, fetchTopicOpinions } from "../api/client";
 import { errorMessage } from "../api/errors";
-import type { GraphData, OpinionResponse, TrendResponse, TopicRef } from "../api/types";
+import type { GraphData, GraphNode, OpinionResponse } from "../api/types";
 
-const topics = ref<TopicRef[]>([]);
-const catalogLoading = ref(true);
+const route = useRoute();
+const router = useRouter();
+const constellation = ref<GraphData>();
+const skyLoading = ref(true);
+const skyError = ref("");
+const topic = computed(() => constellation.value?.nodes.find(node => node.id === route.query.topic));
+const sourcePanel = ref<HTMLElement>();
+const sourceGraph = ref<GraphData>();
+const sourceLoading = ref(false);
+const sourceError = ref("");
 const proposition = ref("");
+const opinions = ref<OpinionResponse>();
 const opinionLoading = ref(false);
 const opinionError = ref("");
-const loading = ref(false);
-const router = useRouter();
-const route = useRoute();
-const topicId = computed(() => {
-  const topic = route.query.topic;
-  return typeof topic === "string" && topic ? topic : (topics.value[0]?.id ?? "");
-});
-let topicRequest = 0;
+let sourceRequest = 0;
 let opinionRequest = 0;
-let trendRequest = 0;
-const range = ref<"week" | "month" | "year">("month");
-const graph = ref<GraphData | null>(null);
-const trend = ref<TrendResponse | null>(null);
-const opinions = ref<OpinionResponse | null>(null);
-const error = ref("");
 
-async function load(id: string) {
+type Excerpt = GraphNode & { jump_url: string };
+interface Source {
+  id: string;
+  title: string;
+  episodes: { node: GraphNode; excerpts: Excerpt[] }[];
+}
+
+const sources = computed(() => {
+  const data = sourceGraph.value;
+  if (!data) return [];
+  const nodes = new Map(data.nodes.map(node => [node.id, node]));
+  const excerpts = new Map<string, Excerpt[]>();
+  for (const edge of data.edges) {
+    if (edge.type !== "FROM_EPISODE") continue;
+    const excerpt = nodes.get(edge.source);
+    if (!excerpt?.jump_url || !excerpt.label) continue;
+    const list = excerpts.get(edge.target) ?? [];
+    list.push({ ...excerpt, jump_url: excerpt.jump_url });
+    excerpts.set(edge.target, list);
+  }
+  const podcasts = new Map<string, GraphNode>();
+  for (const edge of data.edges) {
+    if (edge.type !== "RELATED_TO") continue;
+    const podcast = nodes.get(edge.target);
+    if (podcast?.type === "PODCAST") podcasts.set(edge.source, podcast);
+  }
+  const byPodcast = new Map<string, Source>();
+  for (const [episodeId, list] of excerpts) {
+    const episode = nodes.get(episodeId);
+    const podcast = podcasts.get(episodeId);
+    if (episode?.type !== "EPISODE" || !podcast) continue;
+    const source = byPodcast.get(podcast.id) ?? { id: podcast.id, title: podcast.label, episodes: [] };
+    source.episodes.push({ node: episode, excerpts: list });
+    byPodcast.set(podcast.id, source);
+  }
+  return [...byPodcast.values()];
+});
+
+async function loadSky() {
+  skyLoading.value = true;
+  skyError.value = "";
+  try {
+    constellation.value = await fetchTopicConstellation();
+  } catch (cause) {
+    skyError.value = errorMessage(cause);
+  } finally {
+    skyLoading.value = false;
+  }
+}
+
+async function loadSources(id?: string) {
+  const current = ++sourceRequest;
+  sourceGraph.value = undefined;
+  sourceError.value = "";
+  sourceLoading.value = Boolean(id);
   if (!id) return;
-  const current = ++topicRequest;
+  try {
+    const result = await fetchTopicGraph(id, 2);
+    if (current === sourceRequest) sourceGraph.value = result;
+  } catch (cause) {
+    if (current === sourceRequest) sourceError.value = errorMessage(cause);
+  } finally {
+    if (current === sourceRequest) sourceLoading.value = false;
+  }
+}
+
+function selectTopic(id: string) {
+  void router.push({ path: route.path, query: { ...route.query, topic: id || undefined } });
+}
+
+watch(() => topic.value?.id, (id) => {
   opinionRequest++;
-  trendRequest++;
-  error.value = "";
-  graph.value = null;
-  trend.value = null;
-  opinions.value = null;
+  opinions.value = undefined;
   opinionError.value = "";
   opinionLoading.value = false;
-  loading.value = true;
-  const selectedRange = range.value;
-  const results = await Promise.allSettled([fetchTopicGraph(id, 2), fetchTopicTrend(id, selectedRange)]);
-  if (current !== topicRequest) return;
-  if (results[0].status === "fulfilled") graph.value = results[0].value;
-  if (results[1].status === "fulfilled" && range.value === selectedRange) trend.value = results[1].value;
-  if (results.some((item) => item.status === "rejected")) error.value = "部分主题数据加载失败，可重新选择主题重试。";
-  loading.value = false;
-}
-
-async function reloadTrend() {
-  if (!topicId.value) return;
-  const current = ++trendRequest;
-  const id = topicId.value;
-  try {
-    const result = await fetchTopicTrend(id, range.value);
-    if (id === topicId.value && current === trendRequest) trend.value = result;
-  } catch (cause) { if (id === topicId.value && current === trendRequest) error.value = errorMessage(cause); }
-}
-
-function selectTopic(id: string) { void router.push({ path: "/explore", query: { topic: id } }); }
-watch(topicId, (id) => { if (id) void load(id); }, { immediate: true });
-onMounted(async () => {
-  try {
-    const result = await fetchTopics();
-    topics.value = result.items;
-  } catch (cause) { error.value = errorMessage(cause); }
-  finally { catalogLoading.value = false; }
+  void loadSources(id);
 });
+onMounted(loadSky);
 
 async function compare() {
+  const id = topic.value?.id;
   const text = proposition.value.trim();
-  if (!topicId.value || text.length < 5 || text.length > 300) {
-    opinionError.value = "请选择主题，并输入 5–300 字的明确命题。";
+  if (!id || text.length < 5 || text.length > 300) {
+    opinionError.value = "请输入 5–300 字的明确命题。";
     return;
   }
   const current = ++opinionRequest;
-  opinions.value = null;
+  opinions.value = undefined;
   opinionError.value = "";
   opinionLoading.value = true;
   try {
-    const result = await fetchTopicOpinions(topicId.value, text);
+    const result = await fetchTopicOpinions(id, text);
     if (current === opinionRequest) opinions.value = result;
   } catch (cause) {
     if (current === opinionRequest) opinionError.value = errorMessage(cause);
@@ -90,57 +123,87 @@ async function compare() {
     if (current === opinionRequest) opinionLoading.value = false;
   }
 }
+
+function timestamp(ms = 0) {
+  const seconds = Math.floor(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
 </script>
 
 <template>
   <div class="explore-view">
-    <header class="page-heading"><div><h1>让观点相遇，让原文说话。</h1><p>沿着主题发现关联，围绕一个明确命题比较证据。</p></div><AppIcon name="compass" :size="31" /></header>
-    <div class="card row explore-controls">
-      <label>主题 <select :value="topicId" aria-label="选择主题" @change="selectTopic(($event.target as HTMLSelectElement).value)">
-        <option value="" disabled>选择一个已发布主题</option>
-        <option v-for="topic in topics" :key="topic.id" :value="topic.id">{{ topic.name }}</option>
-      </select></label>
-      <select v-model="range" aria-label="趋势周期" @change="reloadTrend">
-        <option value="month">月</option>
-        <option value="week">周</option>
-        <option value="year">年</option>
-      </select>
-      <button :disabled="!topicId || loading" @click="load(topicId)">刷新主题</button>
-    </div>
-    <p v-if="error" class="error-state" role="alert">{{ error }}</p>
-    <p v-if="loading" role="status">主题加载中…</p>
-    <p v-if="catalogLoading" role="status">正在加载主题目录…</p>
-    <p v-else-if="!topics.length && !error" class="muted">暂无已发布主题，请先导入主题发布结果。</p>
-    <div class="explore-visuals"><KnowledgeGraph v-if="graph" :data="graph" @select-topic="selectTopic" @open-source="(path) => router.push(path)" /><TrendChart v-if="trend" :data="trend" /></div>
-    <p v-if="trend" class="muted">趋势按当前主题关联的节目发布日期统计。</p>
-    <form class="card proposition-form" @submit.prevent="compare">
-      <label for="proposition">围绕明确命题比较观点</label>
-      <p class="muted">每条观点必须有原文来源；单一播客或证据不足时不强行划分正反方。</p>
-      <div class="row">
-        <input id="proposition" v-model="proposition" maxlength="300" placeholder="例如：类型提示可以提高 Python 项目的可维护性" style="flex: 1" />
-        <button class="primary" :disabled="!topicId || opinionLoading">检索原文证据</button>
-      </div>
-    </form>
-    <p v-if="opinionLoading" role="status">正在检索并核验引用…</p>
-    <p v-if="opinionError" class="error-state" role="alert">{{ opinionError }}</p>
-    <OpinionCompare v-if="opinions" :data="opinions" />
+    <header class="page-heading">
+      <div><h1>沿着主题听下去。</h1><p>从星图出发，顺着共同讨论过的话题找到声音。</p></div>
+    </header>
+    <div v-if="skyLoading" class="sky-placeholder" role="status">正在绘制知识星图…</div>
+    <div v-else-if="skyError" class="sky-placeholder" role="alert">{{ skyError }} <button type="button" @click="loadSky">重试</button></div>
+    <KnowledgeGraph
+      v-else-if="constellation?.nodes.length" :data="constellation" :selected-id="topic?.id ?? ''"
+      @select="selectTopic" @show-sources="sourcePanel?.focus()"
+    />
+    <p v-else class="sky-placeholder">暂无已发布主题。</p>
+
+    <section v-if="topic" :key="topic.id" ref="sourcePanel" class="card source-panel" aria-label="主题原文" tabindex="-1">
+      <header class="source-heading">
+        <div><p class="muted">关联节目与原文</p><h2>{{ topic.label }}</h2></div>
+        <button type="button" @click="selectTopic('')">收起</button>
+      </header>
+      <p v-if="sourceLoading" class="muted" role="status">正在加载主题原文…</p>
+      <p v-else-if="sourceError" class="error-state" role="alert">{{ sourceError }} <button type="button" @click="loadSources(topic.id)">重试</button></p>
+      <p v-else-if="!sources.length" class="muted">这个主题暂时没有可回听的原文。</p>
+      <details v-for="(source, index) in sources" :key="source.id" :open="index === 0">
+        <summary>{{ source.title }}<span class="muted">{{ source.episodes.length }} 集原文</span></summary>
+        <div class="source-episodes">
+          <article v-for="episode in source.episodes" :key="episode.node.id">
+            <h3>{{ episode.node.label }}</h3>
+            <div v-for="excerpt in episode.excerpts" :key="excerpt.id" class="source-excerpt">
+              <RouterLink :to="excerpt.jump_url" :aria-label="`从 ${timestamp(excerpt.start_ms)} 回听原文`">▶ {{ timestamp(excerpt.start_ms) }}</RouterLink>
+              <p>{{ excerpt.label }}</p>
+            </div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <template v-if="topic">
+      <form class="card proposition-form" @submit.prevent="compare">
+        <label for="proposition">围绕明确命题比较观点</label>
+        <p class="muted">查看观点对应的原文证据，证据不足时会说明原因。</p>
+        <div class="row">
+          <input id="proposition" v-model="proposition" maxlength="300" placeholder="例如，改编电影应保留原著的叙事顺序" />
+          <button class="primary" :disabled="opinionLoading">检索原文证据</button>
+        </div>
+      </form>
+      <p v-if="opinionLoading" role="status">正在检索并核验引用…</p>
+      <p v-if="opinionError" class="error-state" role="alert">{{ opinionError }}</p>
+      <OpinionCompare v-if="opinions" :data="opinions" />
+    </template>
   </div>
 </template>
 
 <style scoped>
-.page-heading > .app-icon { margin-bottom: 9px; color: var(--accent); }
-.explore-controls { gap: 15px; padding: 17px 20px; }
-.explore-controls label { display: inline-flex; gap: 12px; align-items: center; color: var(--muted); font-size: 13px; flex: 1; min-width: 0; }
-.explore-controls label select { min-width: 180px; max-width: 360px; flex: 1; }
-.explore-controls select { font-size: 13px; }
-.explore-controls button { font-size: 13px; }
-.explore-visuals { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-.explore-visuals > :deep(.card) { margin-bottom: 5px; }
-.proposition-form { margin-top: 27px; padding: 27px; border-color: var(--accent-line); }
-.proposition-form > label { font: 500 26px/1.4 var(--font-reading); color: var(--fg); }
-.proposition-form .muted { font-size: 14px; line-height: 1.9; margin: 11px 0 19px; }
-.proposition-form input { min-height: 47px; }
-.proposition-form button { min-height: 47px; }
-@media (max-width: 1100px) { .explore-visuals { grid-template-columns: 1fr; }.explore-controls label select { max-width: 100%; } }
-@media (max-width: 760px) { .page-heading > .app-icon { display: none; }.explore-controls { gap: 12px; padding-inline: 16px; }.explore-controls label { flex-basis: 100%; font-size: 14px; }.explore-controls label select { min-width: 0; }.proposition-form { padding: 22px 18px; }.proposition-form > label { font-size: 24px; }.proposition-form .muted { font-size: 15px; }.proposition-form input { flex-basis: 100% !important; width: 100%; } }
+.sky-placeholder { display: grid; place-content: center; gap: 12px; min-height: clamp(530px, 68vh, 760px); border-radius: 15px; background: #0c182a; color: #d3e7f0; text-align: center; padding: 24px; }
+.source-panel { margin-top: 24px; }
+.source-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+.source-heading p { margin: 0 0 4px; font-size: 12px; }
+.source-heading h2 { margin: 0; font-size: 26px; }
+.source-heading button { flex: none; }
+.source-panel details { border-top: 1px solid var(--line); }
+.source-panel summary { cursor: pointer; padding: 12px 0; overflow-wrap: anywhere; }
+.source-panel summary span { margin-left: 12px; font-size: 12px; }
+.source-episodes { max-height: 26rem; overflow: auto; scrollbar-gutter: stable; padding: 0 8px 8px 0; }
+.source-episodes article + article { border-top: 1px solid var(--line); padding-top: 12px; }
+.source-episodes h3 { margin-bottom: 6px; font-size: 18px; }
+.source-excerpt { display: flex; align-items: baseline; gap: 12px; padding-bottom: 10px; }
+.source-excerpt a { flex: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
+.source-excerpt p { margin: 0; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+.proposition-form { margin-top: 24px; padding: 24px; border-color: var(--accent-line); }
+.proposition-form > label { font: 500 23px/1.4 var(--font-reading); }
+.proposition-form .muted { font-size: 14px; line-height: 1.9; margin: 9px 0 15px; }
+.proposition-form input { flex: 1; min-width: 0; }
+@media (max-width: 760px) {
+  .sky-placeholder { min-height: clamp(570px, 79vh, 670px); }
+  .proposition-form { padding: 20px 17px; }
+  .proposition-form input { flex-basis: 100%; width: 100%; }
+}
 </style>

@@ -12,10 +12,10 @@ import type {
   JobListResponse,
   OpinionResponse,
   QAResponse,
+  RecommendationActivity,
   RecommendationResponse,
   SearchResponse,
   TranscriptResponse,
-  TrendResponse,
 } from "./types";
 
 const http = axios.create({ baseURL: "/api", timeout: 60000 });
@@ -97,7 +97,12 @@ export async function fetchTranscript(
   return data;
 }
 
-export async function fetchRecommendations(interests?: string[]): Promise<RecommendationResponse> {
+export async function fetchRecommendations(
+  interests?: string[], activity?: RecommendationActivity[],
+): Promise<RecommendationResponse> {
+  if (activity?.length) {
+    return (await http.post("/recommendations/home", { interests, activity })).data;
+  }
   const { data } = await http.get("/recommendations/home", {
     params: { interests }, paramsSerializer: { indexes: null },
   });
@@ -111,13 +116,8 @@ export async function fetchTopicGraph(topicId: string, depth = 2): Promise<Graph
   return data;
 }
 
-export async function fetchTopicTrend(
-  topicId: string,
-  range: "week" | "month" | "year" = "month",
-): Promise<TrendResponse> {
-  const { data } = await http.get(`/topics/${encodeURIComponent(topicId)}/trend`, {
-    params: { range },
-  });
+export async function fetchTopicConstellation(): Promise<GraphData> {
+  const { data } = await http.get("/topics/constellation");
   return data;
 }
 

@@ -20,6 +20,7 @@ describe("global audio playback", () => {
   let player: ReturnType<typeof usePlayerStore>;
 
   beforeEach(() => {
+    localStorage.clear();
     controls = mockMedia();
     const pinia = createPinia();
     wrapper = mount(PlayerBar, { global: { plugins: [pinia],
@@ -68,6 +69,24 @@ describe("global audio playback", () => {
     await nextTick();
     expect(media.currentTime).toBe(90);
     expect(wrapper.get("audio").element).toBe(media);
+  });
+
+  it("records actual audio listened to, excluding seeks", async () => {
+    player.playSegment(track);
+    await nextTick();
+    controls.ready(media);
+    await flushPromises();
+    player.seekTo(90000);
+    await nextTick();
+    await wrapper.get("audio").trigger("timeupdate");
+    expect(localStorage.getItem("podcastark.activity.v1")).toBeNull();
+
+    vi.spyOn(media, "played", "get").mockReturnValue({ length: 1, start: () => 90, end: () => 101 });
+    media.currentTime = 101;
+    await wrapper.get("audio").trigger("timeupdate");
+    expect(localStorage.getItem("podcastark.activity.v1")).toBe(
+      '[{"kind":"listen","episode_id":"episode-a","position_ms":101000}]',
+    );
   });
 
   it("keeps a paused track paused when its progress is adjusted", async () => {

@@ -9,6 +9,7 @@ import AppIcon from "./AppIcon.vue";
 const props = withDefaults(defineProps<{
   episodeId: string;
   title: string;
+  coverUrl?: string | null;
   to?: string;
   caption?: string;
   reason?: string;
@@ -17,6 +18,7 @@ const props = withDefaults(defineProps<{
 const player = usePlayerStore();
 const loading = ref(false);
 const error = ref("");
+const failedCover = ref<string | null>();
 const target = computed(() => props.to || `/episode/${encodeURIComponent(props.episodeId)}`);
 const tones = [
   { background: "#c0d5cd", ink: "#243c30" },
@@ -54,9 +56,13 @@ async function play() {
   <article class="episode-tile">
     <div class="tile-visual" :style="{ '--tile-bg': tone.background, '--tile-ink': tone.ink }">
       <RouterLink :to="target" class="tile-art" :aria-label="`打开单集：${title}`">
-        <span class="tile-word" aria-hidden="true">{{ artWord }}.</span>
-        <span class="tile-rings" aria-hidden="true"></span>
-        <span class="tile-caption">{{ caption || (startMs ? '从原文片段听起' : '音频单集') }}</span>
+        <img v-if="coverUrl && coverUrl !== failedCover" :key="coverUrl" :src="coverUrl" class="tile-cover"
+          alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" @error="failedCover = coverUrl" />
+        <template v-else>
+          <span class="tile-word" aria-hidden="true">{{ artWord }}.</span>
+          <span class="tile-rings" aria-hidden="true"></span>
+          <span class="tile-caption">{{ caption || (startMs ? '从原文片段听起' : '音频单集') }}</span>
+        </template>
       </RouterLink>
       <button class="icon-button tile-play" :disabled="loading" :aria-label="`播放：${title}`" @click="play">
         <span v-if="loading" class="tile-spinner" aria-hidden="true"></span><AppIcon v-else name="play" :size="21" />
@@ -71,9 +77,10 @@ async function play() {
 
 <style scoped>
 .episode-tile { min-width: 0; }
-.tile-visual { position: relative; isolation: isolate; border-radius: 10px; background: var(--tile-bg); color: var(--tile-ink); overflow: hidden; aspect-ratio: 2.35; }
+.tile-visual { position: relative; isolation: isolate; border-radius: 10px; background: var(--tile-bg); color: var(--tile-ink); overflow: hidden; aspect-ratio: var(--tile-aspect, 2.35); }
 .tile-art { display: flex; flex-direction: column; justify-content: space-between; min-height: 100%; padding: 19px 18px 15px; color: inherit; }
 .tile-art:hover { color: inherit; }
+.tile-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .tile-word { font: 500 clamp(27px, 2.6vw, 37px)/1.05 var(--font-reading); letter-spacing: -1.4px; z-index: 1; }
 .tile-caption { font-size: 12px; z-index: 1; padding-right: 36px; }
 .tile-rings { position: absolute; width: 160px; height: 160px; right: -38px; bottom: -85px; border-radius: 50%; border: 25px solid currentColor; opacity: .12; }
@@ -88,7 +95,7 @@ async function play() {
 .tile-spinner { width: 17px; height: 17px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 760px) {
-  .tile-visual { aspect-ratio: 1.35; }
+  .tile-visual { aspect-ratio: var(--tile-aspect, 1.35); }
   .tile-art { padding: 17px 12px 13px; }
   .tile-word { font-size: 25px; letter-spacing: -.8px; }
   .tile-caption { font-size: 12px; max-width: 110px; padding-right: 25px; }

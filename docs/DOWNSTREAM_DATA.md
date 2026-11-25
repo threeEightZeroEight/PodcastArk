@@ -54,7 +54,7 @@ with Path("podcastark-handover/podcastark.sql").open("rb") as dump:
 '@ | python -
 ```
 
-这份 dump 已含表结构和 `alembic_version=0006_topic_releases`。恢复完这份备份无需重复执行相同迁移；后续代码新增迁移时另按项目流程升级。
+这份 dump 已含表结构和 `alembic_version=0006_topic_releases`。恢复后运行 `alembic upgrade head`，应用包括 `0007_episode_artwork` 在内的后续迁移。
 
 ## 从 MySQL 恢复完整搜索索引
 
