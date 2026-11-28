@@ -1,0 +1,19 @@
+{
+  "slides": 31,
+  "edited_text_boxes": 105,
+  "original_long_titles_retained": true,
+  "original_media_and_unmodified_parts_unchanged": false,
+  "all_relationships_resolve": true,
+  "layout_overflows": 0,
+  "source_sha256": "abb3f843ca13d779336d34cc972fb57d9974e89c6830383d5c176c55d442e945",
+  "output_sha256": "e2043f059414f6ee34d94a244c8f93c07190d4fd0e37c2a98dcefcc3c46606a4",
+  "wps_open_verified": true,
+  "wps_slideshow_verified_pages": [
+    1,
+    22,
+    27
+  ],
+  "text_runs_retained": true,
+  "visually_identical_rendered_pages": 31,
+  "note": "规范重新导出后，包部件重新序列化；全部原文保留，31页渲染逐像素一致。"
+}

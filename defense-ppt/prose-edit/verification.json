@@ -1,0 +1,9 @@
+{
+  "slides": 30,
+  "changed_text_boxes": 60,
+  "changed_slides": 27,
+  "unchanged_package_parts": true,
+  "source_sha256": "a3375a1431647d8dfdc457f7deae38fd1656deb4ab145e44d591d202b6c1f8ae",
+  "target_sha256": "efdb91a336764b44a56e1b774749a404a17716c5e65417abacecc2267d5909ac",
+  "overflows": 0
+}
